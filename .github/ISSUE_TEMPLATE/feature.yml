@@ -1,0 +1,36 @@
+name: Feature
+description: Propose something new for the game, pipeline or tools
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+      description: What should exist, and why does it matter for players or contributors?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: A checklist someone else could verify.
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: input
+    id: module
+    attributes:
+      label: Module(s)
+      placeholder: world, render, buildings, ...
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Lowest tier it must work on
+      options: [Low, Medium, High, Ultra]
+  - type: checkboxes
+    id: decision
+    attributes:
+      label: Decision note
+      options:
+        - label: This adds a dependency or changes architecture, so it needs a decision note first

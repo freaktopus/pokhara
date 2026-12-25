@@ -1,0 +1,511 @@
+/* The gear, the sheet that opens out of it (menu.ts) and the one hint of the ride. The shapes are one family
+   (docs/design/in-the-ride.md): a line things hang from, a solid plate cut at the pen's angle, a key. */
+
+:root {
+  --lean: 1.4rem;
+  --shade: rgb(20 17 23 / 0.5); /* over the street while it waits, and under things that stand on it */
+  --cap-side: #b7a7a6; /* a key's front, in shade */
+  /* The passport: rice paper, pencil, printer's ink, madder cloth and its gold. */
+  --paper: #efe4cb;
+  --paper-2: #e6d8ba;
+  --pencil: #75664c;
+  --print: #3a2a22;
+  --cloth: #5d1c22;
+  --foil: #d9b46a;
+  --stamp-green: #2f6b45;
+  --stamp-red: #8a2523;
+  --wood: #94602f;
+  --wood-lit: #b98250;
+  --wood-dark: #5a3318;
+  --i-passport: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M5 3h14v18H5zM9 17h6M12 6.5l4 6H8z'/></svg>");
+}
+
+/* How much light the gloss (landing.css) catches: small words fill the ride's plates, and a tall sheet would shine
+   over its first lines. */
+.game,
+.social-sheet,
+.game-stub {
+  --gloss-shine: 0.18;
+}
+
+.menu-sheet,
+.social-panel,
+.social-card,
+.wardrobe,
+.areas,
+.touch-more,
+.pg-sheet,
+.bc {
+  --gloss-shine: 0.05;
+}
+
+/* ---------- The gear: this corner, on every screen ---------- */
+
+.game-gear {
+  position: absolute;
+  z-index: 6; /* over the sheet it opens and closes */
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  place-items: center;
+  width: max(44px, 2.75rem);
+  height: max(44px, 2.75rem);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  filter: var(--gloss-cast);
+}
+
+.game-gear .gloss {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.6rem), calc(100% - 0.36rem) 100%, 0 100%);
+}
+
+.game-gear i {
+  width: 1.5rem;
+  height: 1.5rem;
+  background: currentColor;
+  -webkit-mask: var(--i-gear) center / contain no-repeat;
+  mask: var(--i-gear) center / contain no-repeat;
+  transition: rotate 0.3s var(--ease);
+}
+
+.game-gear:hover i {
+  rotate: 45deg;
+}
+
+/* What opened the sheet shuts it: one way out, in the same corner. */
+.game-gear[aria-expanded='true'] i {
+  -webkit-mask-image: var(--i-close);
+  mask-image: var(--i-close);
+  rotate: 90deg;
+}
+
+.game-gear:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -5px;
+}
+
+/* ---------- The sheet ---------- */
+
+.menu {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  background: var(--shade); /* the street still shows: it is only waiting */
+  color: var(--ink);
+  font: 500 var(--fs-md)/1.4 var(--font);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu-sheet {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  flex-direction: column;
+  width: min(23rem, 100% - 2rem);
+  max-height: calc(100% - 2rem);
+  border-top: 3px solid var(--ink); /* the line it hangs from */
+}
+
+.menu[data-page='keys'] .menu-sheet {
+  width: min(66rem, 100% - 2rem);
+}
+
+.menu-sheet header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.75rem 4rem 0.35rem 1.4rem; /* clear of the gear */
+}
+
+.menu-sheet h2 {
+  margin: 0;
+  font: 400 1.9rem/1.25 var(--name);
+}
+
+.menu-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.25rem 1.4rem 1.4rem;
+}
+
+/* Words that do something: the line above them is drawn as you reach. */
+.menu button:not(.gloss) {
+  background: none;
+  color: inherit;
+}
+
+.menu button {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.menu-go,
+.menu-back {
+  position: relative;
+  min-height: 3rem;
+  padding: 0.6rem 0;
+  text-align: left;
+}
+
+.menu-go {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  font-size: var(--fs-lg) !important;
+}
+
+.menu-go + .menu-go {
+  border-top: 1px solid var(--line);
+}
+
+.menu-go::before {
+  content: '';
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.menu-go.is-map {
+  --icon: var(--i-map);
+}
+
+.menu-go.is-passport {
+  --icon: var(--i-passport);
+}
+
+.menu-go.is-leave {
+  --icon: var(--i-off);
+}
+
+.menu-go.is-settings {
+  --icon: var(--i-gear);
+}
+
+.menu-go.is-keys {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 6h19v12h-19zM6.500 10h.1M10.200 10h.1M13.800 10h.1M17.400 10h.1M7.500 14.300h9'/></svg>");
+}
+
+.menu-go.is-credits {
+  --icon: var(--i-info);
+}
+
+/* The one thing most people came for: a plate in the accent, cut like the pen's stroke. */
+.menu-go.is-main {
+  --icon: var(--i-play);
+  min-height: 3.5rem;
+  margin-bottom: 0.4rem;
+  padding: 0.6rem calc(var(--lean) + 0.6rem) 0.6rem 1rem;
+  font-weight: 650 !important;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+
+.menu-go.is-main + .menu-go {
+  border: 0;
+}
+
+.menu-go:not(.is-main):hover,
+.menu-back:hover {
+  background: linear-gradient(var(--ink), var(--ink)) 0 0 / 100% 3px no-repeat;
+}
+
+.menu button:active {
+  translate: 0 2px;
+}
+
+.menu :is(button, input, select, a):focus-visible,
+.menu .quality-levels label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.menu-go.is-main:focus-visible {
+  outline-offset: -6px;
+}
+
+.menu-back {
+  min-width: max(44px, 2.75rem);
+  min-height: max(44px, 2.75rem);
+  color: var(--quiet) !important;
+}
+
+.menu-back::before {
+  content: '‹ ';
+}
+
+/* The player's two-wheeler and car (garage.ts). */
+.menu .game-garage {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.menu .game-garage label {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr); /* a row each: the longest name fits, in Nepali too */
+  align-items: center;
+  color: var(--quiet);
+}
+
+.menu .game-garage select {
+  min-width: 0;
+  min-height: max(44px, 2.75rem);
+  padding: 0 0.6rem;
+  border: 0;
+  border-bottom: 2px solid var(--quiet);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+/* ---------- Settings ---------- */
+
+.menu .setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.menu .setting + .setting {
+  border-top: 1px solid var(--line);
+}
+
+.menu .setting input {
+  accent-color: var(--ink);
+}
+
+.menu .quality-levels {
+  display: flex;
+  gap: 0;
+}
+
+.menu .quality-levels label,
+/* The chosen one is lit and underlined: never by colour alone. */
+.menu .quality-levels label:has(:checked),
+.menu .setting + .menu-go {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Whose work it is ---------- */
+
+.menu .credit {
+  margin: 0;
+  padding: 0.55rem 0;
+  color: var(--quiet);
+  font-size: var(--fs-sm);
+}
+
+.menu .credit + .credit {
+  border-top: 1px solid var(--line);
+}
+
+.credit b {
+  display: block;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.credit a {
+  display: inline-block;
+  min-height: 1.6rem;
+  color: var(--ink);
+  text-underline-offset: 0.25em;
+}
+
+/* ---------- Every key ---------- */
+
+.keys {
+  columns: 3 17rem;
+  column-gap: 2rem;
+}
+
+.keys-group {
+  break-inside: avoid;
+  padding-bottom: 0.8rem;
+}
+
+.keys-group h3 {
+  margin: 0 0 0.3rem;
+  padding-top: 0.45rem;
+  border-top: 2px solid var(--hair);
+  font: 400 1.25rem/1.4 var(--name);
+}
+
+.keys-group.is-now h3 {
+  border-top-color: var(--accent);
+}
+
+.keys-group h3 small {
+  margin-left: 0.4rem;
+  color: var(--accent);
+  font: 600 var(--fs-sm)/1 var(--font);
+}
+
+.keys-group dl {
+  margin: 0;
+}
+
+.keys-group dl > div {
+  display: grid;
+  grid-template-columns: 7.1rem 1fr;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 1.95rem;
+}
+
+.keys-group dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.keys-group dd {
+  margin: 0;
+  color: var(--quiet);
+  line-height: 1.3;
+}
+
+.keys-touch {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+/* A key: its top face in the light, its front in shade. */
+.game kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.45rem;
+  height: 1.6rem;
+  padding: 0 0.3rem 0.12rem;
+  border: 0;
+  border-radius: 0.2rem;
+  background: var(--ink);
+  box-shadow: inset 0 -0.2rem 0 var(--cap-side);
+  color: var(--ground);
+  font: 700 0.875rem/1 var(--font);
+}
+
+/* On a button that is always there, the letter keeps quiet. */
+.game .social-key kbd {
+  background: var(--surface);
+  box-shadow: none;
+  color: var(--quiet);
+}
+
+.game kbd.is-wide {
+  padding-inline: 0.45rem;
+  font-size: 0.78rem;
+}
+
+/* ---------- The one hint: bottom middle, then gone ---------- */
+
+.game-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: max-content;
+  max-width: calc(100% - 28rem); /* between the radar and the speed */
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.65rem 1.7rem 0.65rem 0.9rem;
+  translate: -50% 0;
+  font: 600 var(--fs-lg)/1.3 var(--font);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1.1rem) 100%, 0 100%);
+  pointer-events: none;
+  animation: hint-in 0.3s var(--ease);
+}
+
+/* Nothing to learn while the ride waits. */
+.game:has(.menu:not([hidden])) .game-hint,
+.game-hint[hidden] {
+  display: none;
+}
+
+.game .game-hint kbd {
+  flex: none;
+  min-width: 2rem;
+  height: 2.1rem;
+  font-size: 1.1rem;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.8rem);
+  }
+}
+
+@media (max-width: 760px) {
+  .game-hint {
+    bottom: 11.5rem; /* over the radar and the speed, side by side below it */
+    max-width: calc(100% - 2rem);
+  }
+}
+
+@media (max-width: 480px) {
+  .menu-sheet {
+    top: 0;
+    right: 0;
+    width: 100% !important;
+    max-height: 100%;
+  }
+  .game-gear {
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-hint {
+    animation: none;
+  }
+  .game-gear i {
+    transition: none;
+  }
+}
+
+/* By touch: bigger rows; the buttons name themselves, so no hint is needed. */
+.is-touch .game-gear {
+  top: var(--top);
+  right: var(--right);
+  width: 48px;
+  height: 48px;
+}
+
+.is-touch .menu :is(.menu-go, .menu-back, .setting, .quality-levels label) {
+  min-height: 48px;
+}
+
+.is-touch .game-hint {
+  display: none;
+}

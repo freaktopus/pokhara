@@ -1,0 +1,29 @@
+name: Tole content
+description: Bring your street or neighborhood into the game
+labels: ["type:content"]
+body:
+  - type: input
+    id: tole
+    attributes:
+      label: City and tole
+      placeholder: Pokhara / Lakeside
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you want to add or fix
+      description: Building colours, floors, shop types, landmarks, sounds, missions... Use invented shop names only.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Content rules
+      options:
+        - label: No real brand or business names
+          required: true
+        - label: Faces and number plates are blurred in any photos
+          required: true
+        - label: I made this myself (it will be released as CC0), or it is free to use (CC0, public domain or credit-only like CC BY) and I've credited it in CREDITS.md
+          required: true

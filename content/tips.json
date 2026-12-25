@@ -1,0 +1,21 @@
+{
+  "_about": "Tips on the loading screen when entering a city: 'all' shows for every city, then each city's own. Keep each to one or two short sentences, and only things that are true. The Nepali text needs a native speaker's review.",
+  "all": [
+    { "en": "Traffic in Nepal keeps to the left.", "ne": "नेपालमा सवारी साधन बायाँतिरबाट चल्छन्।" },
+    { "en": "A short tap of the horn at a blind bend tells others you're coming.", "ne": "अन्धो मोडमा छोटो हर्न बजाउँदा अरूले तपाईं आउँदै हुनुहुन्छ भनेर थाहा पाउँछन्।" },
+    { "en": "This map is built from real elevation, land cover and OpenStreetMap data.", "ne": "यो नक्सा वास्तविक उचाइ, भू-आवरण र OpenStreetMap को तथ्याङ्कबाट बनेको हो।" },
+    { "en": "Sagarmatha, the highest mountain on Earth, stands 8,849 m tall.", "ne": "पृथ्वीको सबैभन्दा अग्लो हिमाल सगरमाथा ८,८४९ मिटर अग्लो छ।" }
+  ],
+  "pokhara": [
+    { "en": "Tal Barahi temple stands on an island in Phewa Lake. Boats leave from Lakeside.", "ne": "ताल बाराही मन्दिर फेवा तालको टापुमा छ। डुङ्गा लेकसाइडबाट छुट्छन्।" },
+    { "en": "Machhapuchhre, the Fishtail, is closed to climbers: its summit has never been officially reached.", "ne": "माछापुच्छ्रे आरोहणका लागि बन्द छ: यसको चुचुरोमा आधिकारिक रूपमा कोही पुगेका छैनन्।" },
+    { "en": "The World Peace Pagoda looks across Phewa Lake to the Annapurna range.", "ne": "विश्व शान्ति स्तूपबाट फेवा ताल पारि अन्नपूर्ण हिमशृङ्खला देखिन्छ।" },
+    { "en": "Paragliders take off from Sarangkot, high above the lake.", "ne": "प्याराग्लाइडरहरू तालमाथिको सराङकोटबाट उड्छन्।" }
+  ],
+  "kathmandu": [
+    { "en": "The new Dharahara opened in 2021, rebuilt after the 2015 earthquake.", "ne": "सन् २०१५ को भूकम्पपछि पुनर्निर्माण गरिएको नयाँ धरहरा सन् २०२१ मा खुला भयो।" },
+    { "en": "Swayambhunath sits on a hill west of the city. Its monkeys are famous.", "ne": "स्वयम्भूनाथ सहरको पश्चिमी डाँडामा छ। यहाँका बाँदर प्रसिद्ध छन्।" },
+    { "en": "Boudhanath is one of the largest stupas in the world.", "ne": "बौद्धनाथ विश्वकै ठूला स्तूपहरूमध्ये एक हो।" },
+    { "en": "Pashupatinath stands on the banks of the Bagmati River.", "ne": "पशुपतिनाथ मन्दिर बागमती नदीको किनारमा छ।" }
+  ]
+}

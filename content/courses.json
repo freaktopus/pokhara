@@ -1,0 +1,38 @@
+{
+  "_about": "Flying minigames (docs/specs/shared-world.md S8) and the scenic passenger flight (S7). Points are [longitude, latitude, metres above the ground]. A course starts on its airport's runway (an id from content/airports.json); its rings are flown in order and the server checks a run against their count. The tour is what the scenic flight passes on its way from and back to any airport.",
+  "courses": [
+    {
+      "id": "phewa-rings",
+      "name": { "en": "Phewa ring flight", "ne": "फेवा घेरा उडान" },
+      "airport": "vnpk",
+      "radius": 20,
+      "rings": [
+        [83.974855, 28.193898, 90],
+        [83.969443, 28.19549, 80],
+        [83.965868, 28.198655, 65],
+        [83.962805, 28.201821, 55],
+        [83.958209, 28.205438, 45],
+        [83.952593, 28.212221, 40],
+        [83.945444, 28.215387, 35],
+        [83.938806, 28.218552, 40],
+        [83.936253, 28.223526, 55],
+        [83.94187, 28.225335, 55],
+        [83.948508, 28.222622, 55],
+        [83.953614, 28.218552, 70],
+        [83.961784, 28.216291, 110],
+        [83.971485, 28.216743, 110],
+        [83.980676, 28.215839, 100],
+        [83.987825, 28.213126, 90],
+        [83.98952, 28.209454, 70],
+        [83.981197, 28.200636, 25]
+      ]
+    }
+  ],
+  "tour": [
+    [83.944934, 28.214934, 220],
+    [83.943912, 28.233023, 300],
+    [83.947997, 28.252015, 450],
+    [83.969443, 28.255633, 450],
+    [83.994973, 28.24478, 400]
+  ]
+}

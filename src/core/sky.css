@@ -1,0 +1,101 @@
+/* The hour and weather pill in the top left corner, and its two lists (sky.ts). Tokens come from landing.css. */
+
+.sky {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  color: var(--ink);
+  font: 600 var(--fs-sm)/1.2 var(--font);
+}
+
+.game.is-on > .sky {
+  animation: hud-drop var(--t-slow) var(--ease) both;
+}
+
+.sky summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: max(44px, 2.75rem);
+  padding: 0 1.5rem 0 0.9rem;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.9rem) 100%, 0 100%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sky summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A little sun, or a moon by night. */
+.sky summary::before {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--marigold);
+}
+
+.sky[data-hour='night'] summary::before {
+  background: none;
+  box-shadow: inset 0.3rem -0.12rem 0 0 var(--ink);
+}
+
+.sky :is(summary, button):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -5px;
+}
+
+.sky-card {
+  position: absolute;
+  z-index: 2;
+  top: 3rem;
+  left: 0;
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 3px solid var(--ink);
+}
+
+.sky-card > div {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+}
+
+.sky-card p {
+  margin: 0;
+  padding: 0.1rem 0.7rem 0.3rem;
+  color: var(--quiet);
+  font: 600 var(--fs-xs)/1.3 var(--font);
+}
+
+.sky-card button {
+  min-height: max(44px, 2.75rem);
+  padding: 0 0.7rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sky-card button:hover {
+  background-color: var(--surface);
+}
+
+.sky-card button[aria-pressed='true'] {
+  background: linear-gradient(var(--ink), var(--ink)) 0.7rem calc(100% - 0.4rem) / 1.4rem 3px no-repeat; /* underlined: never by colour alone */
+}
+
+@media (max-width: 720px) {
+  .sky-card {
+    position: fixed;
+    top: 4.25rem;
+    left: 0.75rem;
+  }
+}

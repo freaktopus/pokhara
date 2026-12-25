@@ -1,0 +1,15 @@
+{
+  "_about": "Boating on Phewa (engine/game/src/boats.rs, src/core/boats.ts). Per city: the boat stands on land by the shore, where boats are taken and handed back ([longitude, latitude]); the island and jetty come from the landmark model. Then the names painted on the doongas (exactly 8, in Nepali) and the rental booths' board. Every name is made up.",
+  "cities": {
+    "pokhara": {
+      "stands": [
+        [83.955453, 28.207954],
+        [83.955576, 28.210640],
+        [83.955248, 28.212004],
+        [83.96015, 28.205791]
+      ]
+    }
+  },
+  "names": ["जलपरी ४२", "फेवा रानी १७", "सुनौलो ८", "हिमाल ३१", "लालीगुराँस ५", "गङ्गा २६", "नौका ११", "शुभ यात्रा ३"],
+  "booth": { "ne": "डुङ्गा भाडामा", "en": "BOATS FOR HIRE" }
+}

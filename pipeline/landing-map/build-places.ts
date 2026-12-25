@@ -1,0 +1,109 @@
+/**
+ * Photos for the famous places shown in the city views: one per place from Wikimedia Commons, only under licences
+ * our asset rules allow (CC0, public domain, CC BY, CC BY-SA: free, with credit), saved as small thumbnails with
+ * their author and licence, which the place card shows and docs/credits/place-photos.md lists.
+ *
+ * Output: public/landing/places/{id}.webp, public/landing/places.json, docs/credits/place-photos.md
+ * Run: node pipeline/landing-map/build-places.ts
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import sharp from 'sharp';
+
+const OUT = new URL('../../public/landing/', import.meta.url).pathname;
+const DOC = new URL('../../docs/credits/', import.meta.url).pathname;
+const UA = { 'User-Agent': 'Saptara landing-page asset pipeline (https://github.com/freaktopus/pokhara)' };
+// Landmark id → the Wikipedia article whose lead photo shows it (searched on Commons if that photo won't do).
+const PLACES: Record<string, string> = {
+  phewa: 'Phewa Lake',
+  'peace-pagoda': 'Shanti Stupa, Pokhara',
+  sarangkot: 'Sarangkot',
+  bindhyabasini: 'Bindhyabasini Temple',
+  machhapuchhre: 'Machapuchare',
+  annapurna: 'Annapurna',
+  dharahara: 'Dharahara',
+  'durbar-square': 'Kathmandu Durbar Square',
+  swayambhu: 'Swayambhunath',
+  pashupatinath: 'Pashupatinath Temple',
+  boudha: 'Boudhanath',
+  patan: 'Patan Durbar Square',
+  nyatapola: 'Nyatapola',
+};
+const ALLOWED = /^(cc0|public domain|pd\b|pd-|cc[ -]by(-sa)?[ -]\d)/i;
+
+const get = async (url: string) => {
+  for (let k = 1; ; k++) {
+    try {
+      const res = await fetch(url, { headers: UA });
+      if (res.ok) return res;
+      if (res.status < 500 || k >= 4) throw new Error(`${url}: HTTP ${res.status}`);
+    } catch (err) {
+      if (k >= 4) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 1500 * k));
+  }
+};
+const strip = (html: string) => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+
+interface Info {
+  file: string;
+  thumb: string;
+  licence: string;
+  author: string;
+}
+
+async function commonsInfo(query: string): Promise<Info[]> {
+  const res = await get(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=400&${query}`);
+  const pages = Object.values(((await res.json()) as { query?: { pages?: Record<string, unknown> } }).query?.pages ?? {}) as {
+    title: string;
+    index?: number;
+    imageinfo?: { thumburl: string; extmetadata: Record<string, { value: string }> }[];
+  }[];
+  return pages
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    .flatMap((p) => {
+      const ii = p.imageinfo?.[0];
+      if (!ii) return [];
+      const m = ii.extmetadata;
+      return [{ file: p.title, thumb: ii.thumburl, licence: strip(m.LicenseShortName?.value ?? ''), author: strip(m.Artist?.value ?? 'Unknown author') }];
+    })
+    .filter((i) => /\.(jpe?g|png|webp)$/i.test(i.file) && ALLOWED.test(i.licence));
+}
+
+async function photoFor(title: string): Promise<Info | null> {
+  // First the article's own lead photo, if it's on Commons under an allowed licence.
+  const res = await get(`https://en.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=name&redirects=1&titles=${encodeURIComponent(title)}`);
+  const page = Object.values(((await res.json()) as { query: { pages: Record<string, { pageimage?: string }> } }).query.pages)[0];
+  if (page?.pageimage) {
+    const [lead] = await commonsInfo(`titles=${encodeURIComponent(`File:${page.pageimage}`)}`);
+    if (lead) return lead;
+  }
+  // Otherwise the best match on Commons.
+  const [found] = await commonsInfo(`generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=${encodeURIComponent(`${title} Nepal`)}`);
+  return found ?? null;
+}
+
+mkdirSync(`${OUT}places`, { recursive: true });
+mkdirSync(DOC, { recursive: true });
+const index: Record<string, { photo: string; credit: string; source: string }> = {};
+const rows: string[] = [];
+for (const [id, title] of Object.entries(PLACES)) {
+  const info = await photoFor(title);
+  if (!info) {
+    console.warn(`  no usable photo for ${id} (${title})`);
+    continue;
+  }
+  const image = Buffer.from(await (await get(info.thumb)).arrayBuffer());
+  // 3:2, about 240 × 160: shown at half that size in the card.
+  await sharp(image).resize(240, 160, { fit: 'cover', position: 'attention' }).webp({ quality: 78 }).toFile(`${OUT}places/${id}.webp`);
+  const source = `https://commons.wikimedia.org/wiki/${encodeURIComponent(info.file.replace(/ /g, '_'))}`;
+  const author = info.author.length > 60 ? `${info.author.slice(0, 57)}…` : info.author;
+  index[id] = { photo: `places/${id}.webp`, credit: `${author}, ${info.licence}`, source };
+  rows.push(`| ${id} | [${info.file.replace(/^File:/, '')}](${source}) | ${author} | ${info.licence} |`);
+  console.log(`  ${id}: ${info.file} (${info.licence})`);
+}
+writeFileSync(`${OUT}places.json`, `${JSON.stringify({ _about: 'Generated by pipeline/landing-map/build-places.ts. Do not edit by hand.', places: index }, null, 2)}\n`);
+writeFileSync(
+  `${DOC}place-photos.md`,
+  `# Photos of famous places\n\nShown on the landing page: the place cards in its city views, and the two cities in its list. Generated by \`pipeline/landing-map/build-places.ts\` from Wikimedia Commons; each photo is resized and cropped (an adaptation) and used under its own licence.\n\n| Place | Photo | Author | Licence |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n`,
+);
+console.log(`Wrote ${Object.keys(index).length} photos`);

@@ -1,0 +1,169 @@
+{
+  "_about": "Landing map data. Provinces run west to east (keyboard order). 'label', 'at' and 'spawn' are [longitude, latitude]; 'spawn' is where Play starts the game, facing north. Landmarks near a playable city are lit one by one in its city view, with their name and 'about'. 'label' is where the province name is painted on the land. Keep 'about' to one short sentence.",
+  "provinces": [
+    {
+      "id": "sudurpashchim",
+      "geoId": "P7",
+      "name": { "en": "Sudurpashchim", "ne": "सुदूरपश्चिम" },
+      "next": { "en": "Khaptad", "ne": "खप्तड" }, "label": [80.75, 28.95],
+      "landmarks": [
+        {
+          "id": "shuklaphanta", "name": { "en": "Shuklaphanta", "ne": "शुक्लाफाँटा" },
+          "about": { "en": "Grasslands in the far west, home to huge herds of swamp deer.", "ne": "सुदूरपश्चिमको घाँसे मैदान, जहाँ बाह्रसिङ्गाका ठूला बथान छन्।" },
+          "at": [80.23, 28.87]
+        }
+      ]
+    },
+    {
+      "id": "karnali",
+      "geoId": "P6",
+      "name": { "en": "Karnali", "ne": "कर्णाली" },
+      "next": { "en": "Rara", "ne": "रारा" }, "label": [82.35, 28.95],
+      "landmarks": [
+        {
+          "id": "rara", "name": { "en": "Rara Lake", "ne": "रारा ताल" },
+          "about": { "en": "Nepal's biggest lake, ringed by pine forest at almost 3,000 m.", "ne": "करिब ३,००० मिटरमा सल्लाको जङ्गलले घेरिएको नेपालको सबैभन्दा ठूलो ताल।" },
+          "at": [82.0832, 29.5266]
+        }
+      ]
+    },
+    {
+      "id": "lumbini",
+      "geoId": "P5",
+      "name": { "en": "Lumbini", "ne": "लुम्बिनी" },
+      "next": { "en": "Lumbini", "ne": "लुम्बिनी" }, "label": [82.45, 28.05],
+      "landmarks": [
+        {
+          "id": "lumbini", "name": { "en": "Lumbini", "ne": "लुम्बिनी" },
+          "about": { "en": "Birthplace of the Buddha, with the Maya Devi Temple and the Ashoka Pillar.", "ne": "बुद्धको जन्मस्थल, जहाँ मायादेवी मन्दिर र अशोक स्तम्भ छन्।" },
+          "at": [83.2759, 27.4697]
+        }
+      ]
+    },
+    {
+      "id": "gandaki",
+      "geoId": "P4",
+      "name": { "en": "Gandaki", "ne": "गण्डकी" },
+      "next": { "en": "Pokhara", "ne": "पोखरा" }, "label": [83.7, 28.45],
+      "city": {
+        "id": "pokhara",
+        "name": { "en": "Pokhara", "ne": "पोखरा" },
+        "about": { "en": "Lakeside streets on Phewa Lake, under the Annapurna range.", "ne": "अन्नपूर्ण हिमशृङ्खलामुनि फेवा तालको किनारमा बसेको सहर।" },
+        "at": [83.9601, 28.2096],
+        "spawn": [83.95714, 28.2106]
+      },
+      "landmarks": [
+        {
+          "id": "phewa", "name": { "en": "Phewa Lake and Tal Barahi", "ne": "फेवा ताल र ताल बाराही" },
+          "about": { "en": "Boats cross to the island temple of Tal Barahi.", "ne": "डुङ्गाहरू टापुमा रहेको ताल बाराही मन्दिरसम्म पुग्छन्।" },
+          "at": [83.9515, 28.2085]
+        },
+        {
+          "id": "peace-pagoda", "name": { "en": "World Peace Pagoda", "ne": "विश्व शान्ति स्तूप" },
+          "about": { "en": "A white stupa on the ridge above the lake's south shore.", "ne": "तालको दक्षिणी किनारमाथिको डाँडामा रहेको सेतो स्तूप।" },
+          "at": [83.9447, 28.2016]
+        },
+        {
+          "id": "sarangkot", "name": { "en": "Sarangkot", "ne": "सराङकोट" },
+          "about": { "en": "The sunrise viewpoint over Pokhara and the Annapurnas.", "ne": "पोखरा र अन्नपूर्णमाथि सूर्योदय हेर्ने डाँडा।" },
+          "at": [83.9488, 28.2442]
+        },
+        {
+          "id": "bindhyabasini", "name": { "en": "Bindhyabasini Temple", "ne": "विन्ध्यवासिनी मन्दिर" },
+          "about": { "en": "A hilltop temple in old Pokhara's bazaar.", "ne": "पुरानो पोखरा बजारको डाँडामा रहेको मन्दिर।" },
+          "at": [83.9861, 28.2394]
+        },
+        {
+          "id": "machhapuchhre", "name": { "en": "Machhapuchhre", "ne": "माछापुच्छ्रे" },
+          "about": { "en": "The fishtail peak, 6,993 m, never climbed to its summit.", "ne": "माछाको पुच्छर जस्तो ६,९९३ मिटर अग्लो हिमाल, जसको चुचुरोमा कोही पुगेका छैनन्।" },
+          "at": [83.949, 28.4955]
+        },
+        {
+          "id": "annapurna", "name": { "en": "Annapurna I", "ne": "अन्नपूर्ण प्रथम" },
+          "about": { "en": "The tenth-highest mountain on Earth, 8,091 m.", "ne": "पृथ्वीको दशौँ अग्लो हिमाल, ८,०९१ मिटर।" },
+          "at": [83.8203, 28.5961]
+        }
+      ]
+    },
+    {
+      "id": "bagmati",
+      "geoId": "P3",
+      "name": { "en": "Bagmati", "ne": "बागमती" },
+      "next": { "en": "Kathmandu", "ne": "काठमाडौँ" }, "label": [85.0, 27.45],
+      "city": {
+        "id": "kathmandu",
+        "name": { "en": "Kathmandu", "ne": "काठमाडौं" },
+        "about": { "en": "The capital: temples, bazaars and traffic in the Kathmandu Valley.", "ne": "राजधानी: काठमाडौं उपत्यकाका मन्दिर, बजार र ट्राफिक।" },
+        "at": [85.3121, 27.7005]
+      },
+      "landmarks": [
+        {
+          "id": "dharahara", "name": { "en": "Dharahara", "ne": "धरहरा" },
+          "about": { "en": "The white tower at the heart of the city, rebuilt after the 2015 earthquake.", "ne": "सहरको मुटुमा रहेको सेतो धरहरा, २०७२ को भूकम्पपछि पुनर्निर्माण गरिएको।" },
+          "at": [85.3121, 27.7005]
+        },
+        {
+          "id": "durbar-square", "name": { "en": "Kathmandu Durbar Square", "ne": "वसन्तपुर दरबार क्षेत्र" },
+          "about": { "en": "The old royal palace square at Basantapur, full of pagoda temples.", "ne": "वसन्तपुरको पुरानो दरबार क्षेत्र, प्यागोडा शैलीका मन्दिरहरूले भरिएको।" },
+          "at": [85.307, 27.7045]
+        },
+        {
+          "id": "swayambhu", "name": { "en": "Swayambhunath", "ne": "स्वयम्भूनाथ" },
+          "about": { "en": "The hilltop stupa watched over by painted eyes and monkeys.", "ne": "चित्रित आँखा र बाँदरहरूले घेरिएको डाँडामाथिको स्तूप।" },
+          "at": [85.2903, 27.7149]
+        },
+        {
+          "id": "pashupatinath", "name": { "en": "Pashupatinath", "ne": "पशुपतिनाथ" },
+          "about": { "en": "The great Shiva temple on the banks of the Bagmati River.", "ne": "बागमती नदीको किनारमा रहेको शिवको प्रसिद्ध मन्दिर।" },
+          "at": [85.3487, 27.7105]
+        },
+        {
+          "id": "boudha", "name": { "en": "Boudhanath", "ne": "बौद्धनाथ" },
+          "about": { "en": "One of the largest stupas in the world.", "ne": "विश्वकै ठूला स्तूपहरूमध्ये एक।" },
+          "at": [85.362, 27.7215]
+        },
+        {
+          "id": "patan", "name": { "en": "Patan Durbar Square", "ne": "पाटन दरबार क्षेत्र" },
+          "about": { "en": "Lalitpur's palace square of Newar temples and courtyards.", "ne": "नेवार मन्दिर र चोकहरू भएको ललितपुरको दरबार क्षेत्र।" },
+          "at": [85.3253, 27.6727]
+        },
+        {
+          "id": "nyatapola", "name": { "en": "Nyatapola, Bhaktapur", "ne": "न्यातपोल, भक्तपुर" },
+          "about": { "en": "Nepal's tallest pagoda temple, five roofs high.", "ne": "पाँच तले छाना भएको नेपालकै अग्लो प्यागोडा मन्दिर।" },
+          "at": [85.4293, 27.6716]
+        },
+        {
+          "id": "chitwan", "name": { "en": "Chitwan National Park", "ne": "चितवन राष्ट्रिय निकुञ्ज" },
+          "about": { "en": "Jungle and grassland with rhinos, tigers and elephants.", "ne": "गैंडा, बाघ र हात्ती पाइने जङ्गल र घाँसे मैदान।" },
+          "at": [84.495, 27.555]
+        }
+      ]
+    },
+    {
+      "id": "madhesh",
+      "geoId": "P2",
+      "name": { "en": "Madhesh", "ne": "मधेश" },
+      "next": { "en": "Janakpur", "ne": "जनकपुर" }, "label": [85.55, 27.0],
+      "landmarks": [
+        {
+          "id": "janaki-mandir", "name": { "en": "Janaki Mandir", "ne": "जानकी मन्दिर" },
+          "about": { "en": "Janakpur's white marble temple to Sita.", "ne": "सीतालाई समर्पित जनकपुरको सेतो मन्दिर।" },
+          "at": [85.9246, 26.7302]
+        }
+      ]
+    },
+    {
+      "id": "koshi",
+      "geoId": "P1",
+      "name": { "en": "Koshi", "ne": "कोशी" },
+      "next": { "en": "Ilam", "ne": "इलाम" }, "label": [87.35, 27.15],
+      "landmarks": [
+        {
+          "id": "sagarmatha", "name": { "en": "Sagarmatha (Everest)", "ne": "सगरमाथा" },
+          "about": { "en": "The highest point on Earth, 8,849 m.", "ne": "पृथ्वीको सबैभन्दा अग्लो बिन्दु, ८,८४९ मिटर।" },
+          "at": [86.925, 27.9881]
+        }
+      ]
+    }
+  ]
+}

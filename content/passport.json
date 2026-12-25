@@ -1,0 +1,628 @@
+{
+ "_about": "The Pokhara Passport (src/core/passport.ts, drawings in stamps.ts, checked by engine/server). Places give their stamp to whoever comes within radius metres of at ([longitude, latitude]); at sacred ones the radius lies outside the gate and the stamp comes down softly. near and within (metres past those places’ radius) and above (metres of altitude) are where a moment can happen. spot: [x, y, tilt] on its page of the book, 100 wide and 139 tall. lure is all the book says until then; fact is what it tells you afterwards, true and checked against sources. vehicle: only in that vehicle (5, the paraglider: those two stay out of the book until somebody flies one). Moments have no place on the map: passport.ts notices them. ground: the city ground’s north-west corner [longitude, latitude], as in public/landing/terrain.json, so the server can turn poses back into places. Positions: data © OpenStreetMap contributors, ODbL 1.0. The Nepali needs a native speaker’s review.",
+ "city": "pokhara",
+ "ground": [83.9, 28.29],
+ "pages": [
+  {
+   "id": "lake",
+   "name": { "en": "The lake", "ne": "ताल" }
+  },
+  {
+   "id": "hills",
+   "name": { "en": "Up", "ne": "माथि" }
+  },
+  {
+   "id": "old",
+   "name": { "en": "Old Pokhara", "ne": "पुरानो पोखरा" }
+  },
+  {
+   "id": "middle",
+   "name": { "en": "The middle of everything", "ne": "बीच सहर" }
+  },
+  {
+   "id": "south",
+   "name": { "en": "Where the water goes", "ne": "पानी जाने बाटो" }
+  },
+  {
+   "id": "north",
+   "name": { "en": "Up the Baglung road", "ne": "बागलुङ सडकतिर" }
+  }
+ ],
+ "arrival": {
+  "id": "arrival",
+  "name": { "en": "Arrived", "ne": "आइपुगियो" },
+  "fact": { "en": "Everybody gets this one, even people who were born here. The rest you find.", "ne": "यो छाप सबैले पाउँछन्, यहीँ जन्मेकाले पनि। बाँकी आफैँ भेट्टाउनुहोस्।" }
+ },
+ "places": [
+  {
+   "id": "barahi-ghat",
+   "page": "lake",
+   "name": { "en": "Barahi Ghat", "ne": "बाराही घाट" },
+   "at": [83.955453, 28.207954],
+   "radius": 45,
+   "lure": { "en": "Where the painted boats sleep. Somebody will ask if you need one.", "ne": "रङ्गीन डुङ्गा सुत्ने ठाउँ। “डुङ्गा चाहियो?” भनेर कसैले सोधिहाल्छ।" },
+   "fact": { "en": "Saturday is the busy day here: half of Pokhara is going across to the temple, and the other half is watching.", "ne": "शनिबार यहाँ भिड हुन्छ: आधा पोखरा मन्दिर तर्दै हुन्छ, आधा हेरेर बसेको।" },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Phewa_Lake"
+   ],
+   "spot": [30, 30, -4]
+  },
+  {
+   "id": "tal-barahi",
+   "page": "lake",
+   "name": { "en": "Tal Barahi", "ne": "ताल बाराही" },
+   "at": [83.9533314, 28.2075026],
+   "radius": 85,
+   "sacred": true,
+   "lure": { "en": "A temple with no road, no bridge and no parking problem.", "ne": "न बाटो, न पुल, न पार्किङको झन्झट भएको मन्दिर।" },
+   "fact": { "en": "The only way in is by boat. Even the priest commutes by water.", "ne": "डुङ्गा नचढी पुगिँदैन। पुजारीको अफिस जाने बाटो पनि पानी नै हो।" },
+   "osm": "way/418261030",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pokhara",
+    "https://en.wikipedia.org/wiki/Phewa_Lake"
+   ],
+   "spot": [75, 37, 3]
+  },
+  {
+   "id": "phewa-dam",
+   "page": "lake",
+   "name": { "en": "Phewa Dam", "ne": "फेवा बाँध" },
+   "at": [83.9678, 28.19548],
+   "radius": 150,
+   "lure": { "en": "Pull this plug and there is no lake. Please don’t.", "ne": "यो बिर्को खोलियो भने ताल नै रहँदैन। नखोल्नुहोला।" },
+   "fact": { "en": "In 1974 the dam burst and a good part of the lake simply left. This one has stayed put since.", "ne": "२०३१ सालतिर बाँध फुट्यो, र तालको ठूलै भाग हिँडिहाल्यो। अहिलेको चाहिँ टिकेको छ।" },
+   "osm": "way/114014331",
+   "sources": [
+    "https://kathmandupost.com/national/2026/03/31/phewa-lake-pm-s-push-meets-decades-of-encroachment-court-orders-and-costly-reality",
+    "https://en.wikipedia.org/wiki/Pokhara"
+   ],
+   "spot": [27, 64, 2]
+  },
+  {
+   "id": "far-shore",
+   "page": "lake",
+   "name": { "en": "Far Shore", "ne": "पारि किनार" },
+   "at": [83.95697, 28.2018],
+   "radius": 110,
+   "lure": { "en": "The quiet side. You can hear Lakeside from here, but it can’t hear you.", "ne": "शान्त पट्टि। यहाँबाट लेकसाइड सुनिन्छ, लेकसाइडले चाहिँ तपाईंलाई सुन्दैन।" },
+   "fact": { "en": "Straight up through these trees is Anadu hill, with the white pagoda on top. People do climb it from the boat.", "ne": "यही जङ्गलको सिधै माथि अनदु डाँडा, त्यसमाथि सेतो स्तूप। डुङ्गाबाट ओर्लिएर उकालो लाग्नेहरू पनि छन्।" },
+   "osm": "way/1388752347",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Shanti_Stupa,_Pokhara"
+   ],
+   "spot": [33, 100, -3]
+  },
+  {
+   "id": "harpan",
+   "page": "lake",
+   "name": { "en": "Harpan Khola", "ne": "हर्पन खोला" },
+   "at": [83.9265, 28.2203],
+   "radius": 230,
+   "lure": { "en": "Where the lake starts, if you ask the herons.", "ne": "ताल सुरु हुने ठाउँ, बकुल्लालाई सोध्नुभयो भने।" },
+   "fact": { "en": "This is the river that fills Phewa. It brings mud along too, so the lake is slowly turning into field at this end.", "ne": "फेवा भर्ने खोला यही हो। माटो पनि सँगै ल्याउँछ, त्यसैले यता ताल बिस्तारै खेत हुँदैछ।" },
+   "osm": "way/329946336",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Phewa_Lake",
+    "https://nepjol.info/index.php/forestry/article/download/28352/23281"
+   ],
+   "spot": [78, 97, -2]
+  },
+  {
+   "id": "peace-pagoda",
+   "page": "hills",
+   "name": { "en": "World Peace Pagoda", "ne": "विश्व शान्ति स्तूप" },
+   "at": [83.9447369, 28.2010329],
+   "radius": 85,
+   "sacred": true,
+   "lure": { "en": "White, round, and visible from every rooftop in town. It has been looking at you all day.", "ne": "सेतो, गोलो, सहरको हरेक छतबाट देखिने। दिनभरि तपाईंलाई नै हेरिरहेको छ।" },
+   "fact": { "en": "The government stopped the building work when it was 35 feet high. The builders came back; it is 115 feet now.", "ne": "३५ फिट पुगेपछि सरकारले काम रोकिदियो। बनाउनेहरू फर्किए; अहिले ११५ फिट छ।" },
+   "osm": "way/596603713",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Shanti_Stupa,_Pokhara"
+   ],
+   "spot": [30, 33, -2]
+  },
+  {
+   "id": "sarangkot",
+   "page": "hills",
+   "name": { "en": "Sarangkot", "ne": "सराङकोट" },
+   "at": [83.9487114, 28.246151],
+   "radius": 75,
+   "lure": { "en": "People get up at four in the morning for this, on holiday, on purpose.", "ne": "बिदाको दिन बिहान चारै बजे, त्यो पनि आफ्नै खुसीले उठेर आउने ठाउँ।" },
+   "fact": { "en": "On a clear morning you get Dhaulagiri, Annapurna and Manaslu in one look. On a cloudy one you get tea.", "ne": "आकाश खुल्यो भने धौलागिरि, अन्नपूर्ण र मनास्लु एकै नजरमा। नखुले चिया छँदैछ।" },
+   "osm": "way/1237826953",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sarangkot"
+   ],
+   "spot": [73, 38, 4]
+  },
+  {
+   "id": "pumdikot",
+   "page": "hills",
+   "name": { "en": "Pumdikot", "ne": "पुम्दीकोट" },
+   "at": [83.9285, 28.199],
+   "radius": 150,
+   "sacred": true,
+   "lure": { "en": "Somebody very large is sitting on that ridge, perfectly calm.", "ne": "त्यो डाँडामा कोही निकै ठूलो, एकदमै शान्त भएर बस्नुभएको छ।" },
+   "fact": { "en": "Shiva is 51 feet tall, his white stand another 57. That makes 108, and nobody thinks that was an accident.", "ne": "महादेव ५१ फिट, मुनिको सेतो आसन ५७ फिट। जोड्दा १०८, र यो संयोग हो भनेर कसैले पत्याउँदैन।" },
+   "osm": "node/8834783414",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pumdikot_Shiva_Statue"
+   ],
+   "spot": [20, 80, -3]
+  },
+  {
+   "id": "kahun",
+   "page": "hills",
+   "name": { "en": "Kahun Tower", "ne": "काहुँ टावर" },
+   "at": [84.01059, 28.23956],
+   "radius": 60,
+   "lure": { "en": "An old lookout on the sunrise side that nobody queues for.", "ne": "घाम झुल्किने पट्टिको पुरानो टावर, जहाँ लाइन लाग्नु पर्दैन।" },
+   "fact": { "en": "Locals paid for it themselves, around 1969. The last repair made it a bit shorter: 9.85 metres, thank you.", "ne": "२०२६ सालमा गाउँलेले आफैँ पैसा उठाएर बनाएका। पछिल्लो मर्मतले अलि होचो बनायो: ठ्याक्कै ९.८५ मिटर।" },
+   "osm": "way/422578200",
+   "sources": [
+    "https://saarang.com.np/?p=15214"
+   ],
+   "spot": [52, 88, 2]
+  },
+  {
+   "id": "kaskikot",
+   "page": "hills",
+   "name": { "en": "Kaskikot", "ne": "कास्कीकोट" },
+   "at": [83.90785, 28.26617],
+   "radius": 220,
+   "lure": { "en": "A king lived up here. The road gives up long before you do.", "ne": "यहाँ राजा बस्थे। तपाईंभन्दा धेरै अगाडि बाटोले नै हार मान्छ।" },
+   "fact": { "en": "Kaski was one of twenty-four little kingdoms in these hills. The old palace is still here, minus the roof and the king.", "ne": "यी पहाडका चौबीसे राज्यमध्ये एउटा कास्की। पुरानो दरबार अझै छ, छानो र राजा मात्र छैनन्।" },
+   "osm": "node/1366481495",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Kaskikot",
+    "https://en.wikipedia.org/wiki/Kingdom_of_Kaski"
+   ],
+   "spot": [81, 104, 8]
+  },
+  {
+   "id": "bindhyabasini",
+   "page": "old",
+   "name": { "en": "Bindhyabasini", "ne": "विन्ध्यवासिनी" },
+   "at": [83.9841921, 28.237848],
+   "radius": 70,
+   "sacred": true,
+   "lure": { "en": "Follow the wedding band. It usually ends up here.", "ne": "बाजा बजेतिर लाग्नुहोस्। जन्ती प्रायः यहीँ पुग्छ।" },
+   "fact": { "en": "The goddess here is a shaligram, a black river stone. The temple around her is one of the oldest in Pokhara.", "ne": "यहाँकी देवी शालिग्राम हुन्, खोलाको कालो ढुङ्गा। मन्दिर पोखराकै पुरानामध्ये एक।" },
+   "osm": "node/12157058451",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Bindhyabasini_Temple"
+   ],
+   "spot": [24, 36, 3]
+  },
+  {
+   "id": "old-bazaar",
+   "page": "old",
+   "name": { "en": "Old Bazaar", "ne": "पुरानो बजार" },
+   "at": [83.98483, 28.23082],
+   "radius": 55,
+   "lure": { "en": "Brick, carved wood, and a cat who has seen it all.", "ne": "इँटा, बुट्टेदार काठ, अनि सबै देखिसकेको एउटा बिरालो।" },
+   "fact": { "en": "Newar traders came from Bhaktapur and built this street. Their little temple is to Bhimsen, who looks after shopkeepers.", "ne": "भक्तपुरका नेवार व्यापारीले यो बजार बसाए। उनीहरूको सानो मन्दिर भीमसेनको हो, जसले पसल हेरिदिन्छन्।" },
+   "osm": "way/420509986",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Bhimsen_Tole",
+    "https://en.wikipedia.org/wiki/Pokhara"
+   ],
+   "spot": [68, 36, -2]
+  },
+  {
+   "id": "seti-gorge",
+   "page": "old",
+   "name": { "en": "Seti Gorge", "ne": "सेती गल्छी" },
+   "at": [83.98901, 28.24553],
+   "radius": 38,
+   "lure": { "en": "Lean over this bridge. You’ll hear a river before you find it.", "ne": "यो पुलबाट निहुरिनुहोस्। देखिनुअघि नै खोला सुनिन्छ।" },
+   "fact": { "en": "In places the Seti is only two metres wide and twenty deep. The whole city drives over it without noticing.", "ne": "कतै कतै सेती जम्मा दुई मिटर चौडा, बीस मिटर गहिरो। सहरै माथिबाट गुड्छ, थाहै नपाई।" },
+   "osm": "way/363859893",
+   "sources": [
+    "https://ntb.gov.np/seti-river",
+    "https://en.wikipedia.org/wiki/Pokhara"
+   ],
+   "spot": [22, 88, -2]
+  },
+  {
+   "id": "gurkha-museum",
+   "page": "old",
+   "name": { "en": "Gurkha Museum", "ne": "गोर्खा सङ्ग्रहालय" },
+   "at": [83.98853, 28.24621],
+   "radius": 38,
+   "lure": { "en": "Small hats, big stories, three floors.", "ne": "सानो टोपी, ठूलो कथा, तीन तला।" },
+   "fact": { "en": "Twenty-six Victoria Crosses went to Gurkha regiments. Thirteen of them were pinned on Gurkha soldiers, who grew up in villages a lot like these.", "ne": "गोर्खा पल्टनमा छब्बीस वटा भिक्टोरिया क्रस गएका छन्। तीमध्ये तेह्र वटा यस्तै गाउँमा हुर्केका गोर्खाली सिपाहीले पाए।" },
+   "osm": "way/564059950",
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_Brigade_of_Gurkhas_recipients_of_the_Victoria_Cross",
+    "https://nepaltraveller.com/travel/museums-in-nepal/gurkha-memorial-museum"
+   ],
+   "spot": [54, 78, 2]
+  },
+  {
+   "id": "butterfly-museum",
+   "page": "old",
+   "name": { "en": "Butterfly Museum", "ne": "पुतली सङ्ग्रहालय" },
+   "at": [83.991431, 28.239237],
+   "radius": 65,
+   "lure": { "en": "Hundreds of residents, all beautifully dressed, none of them moving.", "ne": "सयौँ जना, सबै चिटिक्क परेका, कोही नचल्ने।" },
+   "fact": { "en": "It is a room in a college. Almost all of Nepal’s 660 kinds of butterfly are pinned up in it.", "ne": "यो क्याम्पसभित्रको एउटा सङ्ग्रह हो। नेपालका ६६० प्रजातिका पुतलीमध्ये झन्डै सबै यहीँ छन्।" },
+   "osm": "way/120747249",
+   "sources": [
+    "https://prnc.tu.edu.np/pages/annapurna-natural-history-museum-780"
+   ],
+   "spot": [74, 110, -5]
+  },
+  {
+   "id": "chipledhunga",
+   "page": "middle",
+   "name": { "en": "Chipledhunga", "ne": "चिप्लेढुंगा" },
+   "at": [83.987861, 28.223711],
+   "radius": 50,
+   "lure": { "en": "The name is a warning.", "ne": "नाम नै चेतावनी हो।" },
+   "fact": { "en": "It means “slippery stone”, after a real one that lay here. The bazaar grew up around the people falling over.", "ne": "साँच्चै चिप्लो ढुङ्गा थियो यहाँ, नाम त्यसैबाट। चिप्लिनेहरू वरिपरि बजार बस्यो भन्दा नि हुन्छ।" },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Chipledhunga"
+   ],
+   "spot": [29, 31, -5]
+  },
+  {
+   "id": "prithvi-chowk",
+   "page": "middle",
+   "name": { "en": "Prithvi Chowk", "ne": "पृथ्वी चोक" },
+   "at": [83.98558, 28.20956],
+   "radius": 50,
+   "lure": { "en": "Every bus from Kathmandu lets out the same sigh here.", "ne": "काठमाडौँबाट आएका सबै बस यहीँ आएर लामो सास फेर्छन्।" },
+   "fact": { "en": "The highway stops here after 174 km. It was finished in 1974; until the late 1960s you walked to Pokhara, or you flew.", "ne": "१७४ किलोमिटर गुडेर राजमार्ग यहीँ टुङ्गिन्छ। २०३१ सालमा बनिसकियो; त्योभन्दा केही वर्षअघिसम्म पोखरा आउनु भनेको कि हिँड्ने, कि उड्ने।" },
+   "osm": "node/4076239355",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Prithvi_Highway",
+    "https://en.wikipedia.org/wiki/Pokhara"
+   ],
+   "spot": [74, 37, 2]
+  },
+  {
+   "id": "stadium",
+   "page": "middle",
+   "name": { "en": "Pokhara Stadium", "ne": "पोखरा रङ्गशाला" },
+   "at": [83.991426, 28.20445],
+   "radius": 130,
+   "lure": { "en": "Best view in the country from a corner flag.", "ne": "कर्नर फ्ल्यागबाट देखिने देशकै राम्रो दृश्य।" },
+   "fact": { "en": "In 2019 the women’s football of the South Asian Games was played here, with the Annapurnas in the cheap seats.", "ne": "२०१९ मा दक्षिण एसियाली खेलकुदको महिला फुटबल यहीँ भयो। अन्नपूर्णले सित्तैमा हेर्‍यो।" },
+   "osm": "way/785004327",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Football_at_the_2019_South_Asian_Games",
+    "https://en.wikipedia.org/wiki/Pokhara_Rangasala"
+   ],
+   "spot": [28, 66, 3]
+  },
+  {
+   "id": "bhadrakali",
+   "page": "middle",
+   "name": { "en": "Bhadrakali", "ne": "भद्रकाली" },
+   "at": [84.0071, 28.21252],
+   "radius": 75,
+   "sacred": true,
+   "lure": { "en": "A small green hill in the middle of the houses. Count the steps if you have the breath.", "ne": "घरैघरको बीचमा सानो हरियो थुम्को। सास बाँकी भए सिँढी गन्नुहोस्।" },
+   "fact": { "en": "Two stairways, 292 steps on one and 265 on the other. Everybody counts, and nobody agrees.", "ne": "दुइटा सिँढी: एउटामा २९२ खुड्किला, अर्कोमा २६५। गन्न सबैले गन्छन्, अङ्क कहिल्यै मिल्दैन।" },
+   "osm": "way/343226046",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Bhadrakali_Temple"
+   ],
+   "spot": [70, 79, -2]
+  },
+  {
+   "id": "matepani",
+   "page": "middle",
+   "name": { "en": "Matepani Gumba", "ne": "माटेपानी गुम्बा" },
+   "at": [84.007301, 28.216499],
+   "radius": 65,
+   "sacred": true,
+   "lure": { "en": "A gong on a hill, morning and evening. Set your watch by it.", "ne": "डाँडामाथि बिहान-बेलुका घण्टा बज्छ। घडी मिलाए हुन्छ।" },
+   "fact": { "en": "Families from Manang, up behind the Annapurnas, moved down here and built it in 1960. The view is of home.", "ne": "अन्नपूर्णपारिको मनाङबाट झरेका परिवारले २०१७ सालतिर बनाएका। यहाँबाट घरतिरकै हिमाल देखिन्छ।" },
+   "osm": "way/204128327",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Matepani_Gumba"
+   ],
+   "spot": [32, 107, 2]
+  },
+  {
+   "id": "devis-falls",
+   "page": "south",
+   "name": { "en": "Devi’s Falls", "ne": "पाताले छाँगो" },
+   "at": [83.95944, 28.19036],
+   "radius": 55,
+   "lure": { "en": "A waterfall that goes down instead of along, and doesn’t come back.", "ne": "अगाडि होइन, भुइँभित्र खस्ने छाँगो। गएको पानी फर्किँदैन।" },
+   "fact": { "en": "The lake’s overflow drops into this hole and runs on in the dark, about 30 metres under your feet.", "ne": "तालबाट निस्केको पानी यही प्वालमा खस्छ, अनि खुट्टामुनि करिब ३० मिटर तल अँध्यारोमै बग्छ।" },
+   "osm": "node/713296203",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Davis_Falls"
+   ],
+   "spot": [18, 38, 0]
+  },
+  {
+   "id": "gupteshwor",
+   "page": "south",
+   "name": { "en": "Gupteshwor", "ne": "गुप्तेश्वर" },
+   "at": [83.95773, 28.18924],
+   "radius": 50,
+   "sacred": true,
+   "lure": { "en": "Lost a waterfall? Try under the road.", "ne": "छाँगो हरायो? सडकमुनि खोज्नुहोस्।" },
+   "fact": { "en": "The water from Devi’s Falls comes through this cave. In your book, put the two stamps together: it carries on.", "ne": "पाताले छाँगोको पानी यही गुफा भएर बग्छ। किताबमा दुइटा छाप जोडेर हेर्नुहोस्: पानी बगिरहन्छ।" },
+   "osm": "node/4059523410",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Davis_Falls",
+    "https://en.wikipedia.org/wiki/Gupteshwor_Mahadev_Cave"
+   ],
+   "spot": [18, 68.4, 0]
+  },
+  {
+   "id": "mountain-museum",
+   "page": "south",
+   "name": { "en": "Mountain Museum", "ne": "पर्वतीय सङ्ग्रहालय" },
+   "at": [83.98106, 28.18931],
+   "radius": 110,
+   "lure": { "en": "They keep a file on somebody with very big feet.", "ne": "धेरै ठूलो खुट्टा भएको कसैको फाइल यहाँ राखिएको छ।" },
+   "fact": { "en": "There is a whole display about the yeti in here, next to the people who really climbed the mountains. It says neither yes nor no.", "ne": "हिमाल साँच्चै चढ्नेहरूको छेउमै यहाँ यतीको पनि प्रदर्शनी छ। छ कि छैन, त्यो चाहिँ तपाईं नै भन्नुहोस्।" },
+   "osm": "way/419608190",
+   "sources": [
+    "https://en.wikipedia.org/wiki/International_Mountain_Museum"
+   ],
+   "spot": [46, 42, 6]
+  },
+  {
+   "id": "tashi-ling",
+   "page": "south",
+   "name": { "en": "Tashi Ling", "ne": "ताशिलिङ" },
+   "at": [83.956135, 28.187939],
+   "radius": 70,
+   "lure": { "en": "Listen for looms.", "ne": "तान चलेको आवाज सुन्नुहोस्।" },
+   "fact": { "en": "Tibetan families have lived here since 1964. Many of them work at the carpet centre, one knot at a time.", "ne": "सन् १९६४ देखि तिब्बती परिवार यहाँ बस्दै आएका छन्। धेरैजसो गलैँचा बुन्छन्, एक एक गाँठो गर्दै।" },
+   "osm": "node/5246751727",
+   "sources": [
+    "https://centraltibetanreliefcommittee.net/?p=545",
+    "https://backpackandsnorkel.com/Nepal/Day7/574-TashilingTibetanSettlement/"
+   ],
+   "spot": [64, 82, 3]
+  },
+  {
+   "id": "airport-old",
+   "page": "south",
+   "name": { "en": "Pokhara Airport", "ne": "पोखरा विमानस्थल" },
+   "at": [83.981753, 28.200224],
+   "radius": 170,
+   "lure": { "en": "The short runway right in town. The Jomsom planes still use it.", "ne": "सहरको बीचैमा छोटो धावनमार्ग। जोमसोमका जहाज अझै यहीँबाट उड्छन्।" },
+   "fact": { "en": "Opened in 1958, when there was no road to Pokhara at all. The first way in by wheels was a plane.", "ne": "२०१५ सालमा खुल्यो, त्यतिबेला पोखरा आउने मोटरबाटै थिएन। पाङ्ग्रामा आउने पहिलो साधन नै जहाज।" },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pokhara_Airport",
+    "https://en.wikipedia.org/wiki/Pokhara"
+   ],
+   "spot": [76, 36, -3]
+  },
+  {
+   "id": "airport-new",
+   "page": "south",
+   "name": { "en": "Pokhara International Airport", "ne": "पोखरा अन्तर्राष्ट्रिय विमानस्थल" },
+   "at": [84.014404, 28.184768],
+   "radius": 330,
+   "lure": { "en": "Two and a half kilometres of very flat ground, in Nepal. Rare.", "ne": "नेपालमा अढाई किलोमिटर सम्म परेको जमिन। दुर्लभ कुरा।" },
+   "fact": { "en": "Opened on the first of January 2023. The runway is 2,500 m; the old one across town is 1,433.", "ne": "सन् २०२३ जनवरी १ मा खुल्यो। धावनमार्ग २,५०० मिटर; सहरपट्टिको पुरानो १,४३३ मिटर।" },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pokhara_International_Airport",
+    "https://en.wikipedia.org/wiki/Pokhara_Airport"
+   ],
+   "spot": [42, 112, -2]
+  },
+  {
+   "id": "mahendra-cave",
+   "page": "north",
+   "name": { "en": "Mahendra Cave", "ne": "महेन्द्र गुफा" },
+   "at": [83.97968, 28.27203],
+   "radius": 60,
+   "lure": { "en": "Shepherds found it. A king had it named after him. Usual story.", "ne": "भेट्टाए गोठालाले, नाम रह्यो राजाको। चलेकै कुरा हो।" },
+   "fact": { "en": "Before that it was Adhero Bhawan, the Dark House. It has stalactites, bats, and now and then a freshwater crab.", "ne": "पहिले यसलाई अँध्यारो भवन भन्थे। भित्र चुनढुङ्गाका झुण्डा छन्, चमेरा छन्, कहिलेकाहीँ गँगटो पनि।" },
+   "osm": "node/4508316364",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Mahendra_Cave"
+   ],
+   "spot": [29, 32, -2]
+  },
+  {
+   "id": "bat-cave",
+   "page": "north",
+   "name": { "en": "Bat Cave", "ne": "चमेरे गुफा" },
+   "at": [83.9757, 28.26758],
+   "radius": 50,
+   "lure": { "en": "Easy to get in. Getting out depends on your character.", "ne": "पस्न सजिलो। निस्कन चाहिँ तपाईंको कर्ममा भर पर्छ।" },
+   "fact": { "en": "The way out is a tight little hole, and they say only people without sins fit through. Momos also count against you.", "ne": "निस्कने प्वाल साँघुरो छ, पाप नगरेको मान्छे मात्र छिर्छ भन्छन्। धेरै म:म: खाएको पनि गनिन्छ।" },
+   "osm": "node/3678974492",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Bat_Cave,_Nepal"
+   ],
+   "spot": [71, 46, 4]
+  },
+  {
+   "id": "sarangi",
+   "page": "north",
+   "name": { "en": "Jhalakman’s Sarangi", "ne": "झलकमानको सारङ्गी" },
+   "at": [83.9813, 28.2586],
+   "radius": 50,
+   "lure": { "en": "A man with four strings and all the news.", "ne": "चार तार बोकेको मान्छे, देशभरिको खबर उसैसँग।" },
+   "fact": { "en": "Jhalakman Gandharva walked from village to village singing from the age of nine. Ask anyone over forty to hum “Aamale sodhlin ni”.", "ne": "झलकमान गन्धर्व नौ वर्षकै उमेरदेखि गाउँ-गाउँ गाउँदै हिँडे। चालीस कटेका जोसुकैलाई “आमाले सोध्लिन् नि” सुनाउनुहोस् त।" },
+   "osm": "way/417636773",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Jhalak_Man_Gandarbha"
+   ],
+   "spot": [20, 82, -4]
+  },
+  {
+   "id": "hemja",
+   "page": "north",
+   "name": { "en": "Hemja", "ne": "हेम्जा" },
+   "at": [83.9484, 28.2708],
+   "radius": 170,
+   "lure": { "en": "Pokhara’s potatoes have a home town.", "ne": "पोखराको आलुको पनि माइती छ।" },
+   "fact": { "en": "There is a yearly festival here for the potato. If you have eaten aludam in Pokhara, you have probably met one of these.", "ne": "यहाँ हरेक वर्ष आलुकै महोत्सव लाग्छ। पोखरामा आलुदम खानुभएको छ भने हेम्जासँग भेट भइसक्यो।" },
+   "osm": "node/279339387",
+   "sources": [
+    "https://ekantipur.com/News-Folder/2025/04/15/en/the-house-is-standing-in-hemja-potatoes-are-being-mashed-45-34.html",
+    "https://www.theannapurnaexpress.com/story/53242/"
+   ],
+   "spot": [49, 97, 3]
+  },
+  {
+   "id": "wing-launch",
+   "page": "north",
+   "name": { "en": "Launch under a wing", "ne": "पखेटामुनि उडान" },
+   "at": [83.947813, 28.244561],
+   "radius": 700,
+   "vehicle": 5,
+   "lure": { "en": "Run downhill until the hill stops.", "ne": "डाँडा नसकिउन्जेल ओरालो दगुर्नुहोस्।" },
+   "fact": { "en": "Sarangkot is called one of the best places in the world to do exactly this.", "ne": "ठ्याक्कै यही काम गर्न सराङकोट संसारकै राम्रा ठाउँमध्ये एक मानिन्छ।" },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sarangkot"
+   ],
+   "spot": [80, 77, -3]
+  },
+  {
+   "id": "wing-landing",
+   "page": "north",
+   "name": { "en": "Landing by the lake", "ne": "तालछेउमा अवतरण" },
+   "at": [83.919994, 28.230738],
+   "radius": 450,
+   "vehicle": 5,
+   "slow": true,
+   "lure": { "en": "Come down gently where the buffaloes are watching.", "ne": "भैँसीहरूले हेरिरहेका छन्, बिस्तारै ओर्लनुहोस्।" },
+   "fact": { "en": "Gliders come down in these fields at the end of the lake when the season is right.", "ne": "मौसम मिल्दा तालको छेउका यिनै खेतमा प्याराग्लाइडर ओर्लन्छन्।" },
+   "osm": "node/7015981874",
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sarangkot"
+   ],
+   "spot": [78, 116, 2]
+  }
+ ],
+ "moments": [
+  {
+   "id": "mirror",
+   "name": { "en": "Two mountains", "ne": "दुइटा हिमाल" },
+   "near": ["tal-barahi"],
+      "within": 5000,
+      "vehicle": 4,
+   "lure": { "en": "She only looks at herself when the boat stops talking.", "ne": "डुङ्गा चुप लागेपछि मात्र ऊ ऐना हेर्छे।" },
+   "fact": { "en": "You let the boat go quiet, facing north. That is Machhapuchhre, and that is Machhapuchhre.", "ne": "डुङ्गा रोकेर उत्तर फर्किनुभयो। माथि माछापुच्छ्रे, तल पनि माछापुच्छ्रे।" }
+  },
+  {
+   "id": "crossing",
+   "name": { "en": "Over to the other side", "ne": "वारिबाट पारि" },
+   "near": ["tal-barahi"],
+      "within": 5000,
+      "vehicle": 4,
+   "lure": { "en": "The lake has two sides. Most people only ever meet one.", "ne": "तालका दुई किनार छन्। धेरैजसोको भेट एउटासँग मात्र हुन्छ।" },
+   "fact": { "en": "One shore to the other under your own paddle. Your arms will bring it up tomorrow.", "ne": "आफ्नै बहानाले वारिबाट पारि। भोलि पाखुराले सम्झाउँछ।" }
+  },
+  {
+   "id": "four-ghats",
+   "name": { "en": "Four ghats, one boat", "ne": "चार घाट, एक डुङ्गा" },
+   "near": ["tal-barahi"],
+      "within": 5000,
+      "vehicle": 4,
+   "lure": { "en": "The boatmen each say theirs is the best ghat. Somebody should check them all without getting out.", "ne": "हरेक माझी आफ्नै घाट राम्रो भन्छ। नओर्ली सबै हेरिदिने कोही चाहियो।" },
+   "fact": { "en": "All four in one trip. They are all the best one.", "ne": "एकै चोटिमा चारै घाट। सबै राम्रा रहेछन्।" }
+  },
+  {
+   "id": "island-kora",
+   "name": { "en": "Round the island", "ne": "टापुको फेरो" },
+   "vehicle": 4,
+   "near": [
+    "tal-barahi"
+   ],
+   "within": 130,
+   "lure": { "en": "Go round the goddess the way a clock would.", "ne": "घडी घुमेजस्तै गरी देवीको फेरो मार्नुहोस्।" },
+   "fact": { "en": "Clockwise, all the way round, temple on your right. That is how a round is done, on land or on water.", "ne": "मन्दिर दायाँ पारेर पूरै एक फेरो। परिक्रमा यसरी नै गरिन्छ, जमिनमा होस् कि पानीमा।" }
+  },
+  {
+   "id": "pagoda-kora",
+   "name": { "en": "Round the stupa", "ne": "स्तूपको फेरो" },
+   "vehicle": 3,
+   "near": [
+    "peace-pagoda"
+   ],
+   "within": 40,
+   "lure": { "en": "White wall on your right shoulder. Keep it there.", "ne": "दायाँ काँधतिर सेतो भित्ता। त्यतै राखिराख्नुहोस्।" },
+   "fact": { "en": "Once round on foot, clockwise. It has two walkways built for exactly this.", "ne": "पैदल एक फेरो, घडीकै दिशामा। स्तूपका दुई तला बनेकै यसका लागि हुन्।" }
+  },
+  {
+   "id": "soft-landing",
+   "name": { "en": "Didn’t spill the tea", "ne": "चिया पोखिएन" },
+   "vehicle": 2,
+   "lure": { "en": "Put the plane down so gently that the runway has to ask.", "ne": "जहाज यसरी राख्नुहोस् कि धावनमार्गले नै “आइपुग्यो?” भनेर सोधोस्।" },
+   "fact": { "en": "No bounce at all. Somewhere in the back, a full cup of tea is still full.", "ne": "एक पटक पनि उफ्रिएन। पछाडि कसैको भरी कप चिया भरिकै छ।" }
+  },
+  {
+   "id": "all-rings",
+   "name": { "en": "Eighteen out of eighteen", "ne": "अठारमा अठार" },
+   "vehicle": 2,
+   "lure": { "en": "Eighteen hoops over the lake. The last one is lower than you think.", "ne": "तालमाथि अठार घेरा। अन्तिमको सोचेभन्दा होचो छ।" },
+   "fact": { "en": "Every ring, none missed. The kingfishers have asked for lessons.", "ne": "एउटै नछुटाई सबै घेरा। माटीकोरेले सिक्न चाहेको छ रे।" }
+  },
+  {
+   "id": "kingfisher",
+   "name": { "en": "Wet wheels", "ne": "भिजेका पाङ्ग्रा" },
+   "near": ["tal-barahi"],
+      "within": 5000,
+      "vehicle": 2,
+   "lure": { "en": "There is a bird on Phewa that flies lower than anybody. For now.", "ne": "फेवामा सबैभन्दा होचो उड्ने एउटा चरा छ। अहिलेसम्म।" },
+   "fact": { "en": "That low, for that long, over water. Please don’t tell the airport.", "ne": "पानीमाथि यति तल, यति बेर। विमानस्थललाई नभन्नु है।" }
+  },
+  {
+   "id": "long-climb",
+   "name": { "en": "All the way up", "ne": "टुप्पैसम्म" },
+   "above": 1480,
+   "lure": { "en": "Start where the boats are. Stop when there is no more up.", "ne": "डुङ्गा भएको ठाउँबाट सुरु। उकालो सकिएपछि रोकिने।" },
+   "fact": { "en": "From the lake to the ridge without once being dropped off. That is about 750 metres of up.", "ne": "तालदेखि डाँडासम्म, कतै नफड्की। झन्डै ७५० मिटर उकालो।" }
+  },
+  {
+   "id": "still-minute",
+   "name": { "en": "One minute of nothing", "ne": "एक मिनेट केही नगर्ने" },
+   "vehicle": 3,
+   "above": 1000,
+   "lure": { "en": "High up, on foot, do absolutely nothing. Harder than it sounds.", "ne": "उचाइमा पुगेर, उभिएरै, केही नगर्ने। सुनेजस्तो सजिलो छैन।" },
+   "fact": { "en": "A whole minute, just standing there. The mountains have been doing it for a very long time and recommend it.", "ne": "पूरै एक मिनेट, खाली उभिएर। हिमालले उहिल्यैदेखि यही गरिरहेको छ, राम्रै रहेछ।" }
+  },
+  {
+   "id": "slippery-jump",
+   "name": { "en": "Testing the stone", "ne": "ढुङ्गा जाँच" },
+   "vehicle": 3,
+   "near": [
+    "chipledhunga"
+   ],
+   "within": 20,
+   "lure": { "en": "There is a bazaar named after a fall. Go and jump up and down in it.", "ne": "लडेको कारणले नाम पाएको बजार छ। गएर उफ्रिनुहोस् त।" },
+   "fact": { "en": "Three jumps at Chipledhunga and still upright. The stone wants a rematch.", "ne": "चिप्लेढुंगामा तीन पटक उफ्रँदा पनि लड्नुभएन। ढुङ्गाले फेरि खेल्न खोज्दैछ।" }
+  },
+  {
+   "id": "namaste",
+   "name": { "en": "Good manners", "ne": "संस्कार" },
+   "vehicle": 3,
+   "near": [
+    "tal-barahi",
+    "peace-pagoda",
+    "pumdikot",
+    "bindhyabasini",
+    "bhadrakali",
+    "matepani",
+    "gupteshwor"
+   ],
+   "within": 30,
+   "lure": { "en": "There is something you do with your hands before a temple gate. No camera needed.", "ne": "मन्दिरको ढोकाअगाडि हातले गर्ने एउटा कुरा छ। क्यामेरा चाहिँदैन।" },
+   "fact": { "en": "Palms together, at the gate. Somebody’s grandmother saw that and approved.", "ne": "ढोकामै दुई हात जोडियो। कसैकी हजुरआमाले देखेर मन पराउनुभयो।" }
+  },
+  {
+   "id": "wave-back",
+   "name": { "en": "Somebody waved back", "ne": "उताबाट पनि हात हल्लियो" },
+   "lure": { "en": "A wave is only half of something.", "ne": "हात हल्लाउनु आधा कुरा मात्र हो।" },
+   "fact": { "en": "You waved, they waved. That is the whole game, really.", "ne": "तपाईंले हल्लाउनुभयो, उताबाट पनि हल्लियो। खेल भनेकै यत्ति हो।" }
+  }
+ ]
+}

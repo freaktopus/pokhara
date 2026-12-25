@@ -1,0 +1,14 @@
+{
+  "_about": "What Pokhara's places sound of (src/core/sound.ts), by the hour: aarti is the bells of morning and evening worship, cafes the tables of Lakeside, bazaar the old market streets. at is [longitude, latitude]; radius (m) is where the last of it is lost.",
+  "city": "pokhara",
+  "places": [
+    { "sound": "aarti", "at": [83.955453, 28.207954], "radius": 230 },
+    { "sound": "aarti", "at": [83.9841921, 28.237848], "radius": 170 },
+    { "sound": "cafes", "at": [83.957171, 28.210615], "radius": 230 },
+    { "sound": "cafes", "at": [83.9565, 28.2135], "radius": 200 },
+    { "sound": "cafes", "at": [83.9592, 28.2072], "radius": 200 },
+    { "sound": "bazaar", "at": [83.984787, 28.230349], "radius": 320 },
+    { "sound": "bazaar", "at": [83.987861, 28.223711], "radius": 320 },
+    { "sound": "bazaar", "at": [83.987712, 28.226693], "radius": 300 }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "_about": "The games you find in Pokhara's places (docs/specs/place-games.md). at: [longitude, latitude] on open ground a person can stand on, checked against OpenStreetMap's roads, houses and water. people: who waits there, [metres east, metres south] of at, facing a compass bearing. near: how close you walk up (m). built: what stands there (engine/sim/src/landmark.rs), its front to the compass bearing facing. open: played in the city itself, the player standing at at and looking toward facing. young: a child. raised: how much higher their head is than if they stood on the ground (m); Hajurba sits on the chautari's edge.",
+  "city": "pokhara",
+  "places": [
+    {
+      "id": "baghchal",
+      "at": [83.956, 28.21022],
+      "near": 7.5,
+      "built": "chautari",
+      "facing": 70,
+      "short": { "en": "Bagh-chal", "ne": "बाघचाल" },
+      "name": { "en": "Bagh-chal under the pipal", "ne": "पिपलमुनिको बाघचाल" },
+      "ask": { "en": "Sit down to bagh-chal", "ne": "बाघचाल खेल्न बस्नुहोस्" },
+      "people": [{ "who": "hajurba", "name": { "en": "Hajurba", "ne": "हजुरबा" }, "offset": [1.86, -1.96], "facing": 84, "raised": -0.26 }]
+    },
+    {
+      "id": "changa",
+      "at": [83.955661, 28.213895],
+      "near": 7.5,
+      "built": "changa",
+      "open": true,
+      "facing": 325,
+      "short": { "en": "Kites", "ne": "चङ्गा" },
+      "name": { "en": "Kites over the lake", "ne": "तालमाथि चङ्गा" },
+      "ask": { "en": "Fly a kite", "ne": "चङ्गा उडाउनुहोस्" },
+      "people": [
+        { "who": "kids", "young": true, "name": { "en": "Maya", "ne": "माया" }, "offset": [1.07, -4.4], "facing": 235 },
+        { "who": "kids", "young": true, "name": { "en": "Santosh", "ne": "सन्तोष" }, "offset": [-3.51, -0.47], "facing": 55 }
+      ]
+    }
+  ]
+}

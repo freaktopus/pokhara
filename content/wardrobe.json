@@ -1,0 +1,31 @@
+{
+  "about": "What a player may wear, in the engine's order (engine/game/src/figure.rs OUTFITS, FACES, SKINS, HAIRS, COLOURS). The server checks looks against these. Add at the end only: saved looks are indexes. `own`: the cloth's colour is part of the dress, so none is offered. Sources: docs/specs/shared-world.md.",
+  "faces": 6,
+  "skins": ["#996e52", "#c29678", "#b08263", "#a37559", "#8a6147", "#78523b", "#63422e"],
+  "hairs": ["#161312", "#2b1c13", "#8c8a85"],
+  "colours": ["", "#29382e", "#1a1a1c", "#212b66", "#7a0f1f", "#cc331f", "#e6ad24", "#1a736b", "#dbd6c7"],
+  "outfits": [
+    { "en": "Jacket and jeans", "ne": "ज्याकेट र जिन्स" },
+    { "en": "Shirt and jeans", "ne": "सर्ट र जिन्स" },
+    { "en": "Polo shirt", "ne": "पोलो सर्ट" },
+    { "en": "Sweater", "ne": "स्वेटर" },
+    { "en": "Top and jeans", "ne": "टप र जिन्स" },
+    { "en": "Kurta suruwal, long braid", "ne": "कुर्ता सुरुवाल, लामो चुल्ठो" },
+    { "en": "Kurta suruwal, hair up", "ne": "कुर्ता सुरुवाल, जुरो" },
+    { "en": "Sari", "ne": "सारी" },
+    { "en": "Lungi and shawl", "ne": "लुङ्गी र पछ्यौरी" },
+    { "en": "Daura suruwal and dhaka topi", "ne": "दौरा सुरुवाल र ढाका टोपी" },
+    { "en": "Gunyu cholo", "ne": "गुन्यू चोलो" },
+    { "en": "Gunyu and ghalek", "ne": "गुन्यू र घलेक", "of": { "en": "Gurung", "ne": "गुरुङ" } },
+    { "en": "Bhangra and kachhad", "ne": "भाङ्ग्रा र कछाड", "of": { "en": "Gurung", "ne": "गुरुङ" }, "own": true },
+    { "en": "Lungi, patuka and ghalek", "ne": "लुङ्गी, पटुका र घलेक", "of": { "en": "Magar", "ne": "मगर" } },
+    { "en": "Bhoto and kachhad", "ne": "भोटो र कछाड", "of": { "en": "Magar", "ne": "मगर" }, "own": true },
+    { "en": "Banded gunyu and round hat", "ne": "धर्के गुन्यू र गोलो टोपी", "of": { "en": "Tamang", "ne": "तामाङ" } },
+    { "en": "Wool waistcoat and round hat", "ne": "ऊनी इस्टकोट र गोलो टोपी", "of": { "en": "Tamang", "ne": "तामाङ" }, "own": true },
+    { "en": "Haku patasi", "ne": "हाकु पटासी", "of": { "en": "Newar", "ne": "नेवार" }, "own": true },
+    { "en": "Tapalan and suruwa", "ne": "तपालं र सुरुवा", "of": { "en": "Newar", "ne": "नेवार" }, "own": true },
+    { "en": "Chuba and pangden", "ne": "छुबा र पाङ्देन", "of": { "en": "Tibetan and Sherpa", "ne": "तिब्बती र शेर्पा" } },
+    { "en": "Patchwork blouse and skirt", "ne": "टालेबुट्टे चोली र घाँघर", "of": { "en": "Tharu", "ne": "थारू" }, "own": true },
+    { "en": "Dhoti and gamcha", "ne": "धोती र गम्छा", "of": { "en": "Tharu and Madhesi", "ne": "थारू र मधेसी" } }
+  ]
+}

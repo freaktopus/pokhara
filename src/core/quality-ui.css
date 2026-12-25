@@ -1,0 +1,75 @@
+/* The graphics setting's looks (quality-ui.ts): its row, and in the game one quiet line. */
+
+.quality-levels {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.quality-levels label {
+  position: relative;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--quiet);
+  cursor: pointer;
+}
+
+.quality-levels label:has(:checked) {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.quality-levels label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.quality-levels input {
+  position: absolute;
+  inset: 0;
+  opacity: 0; /* the word is the button; the radio still works for the keyboard and a screen reader */
+}
+
+.game-slow {
+  position: absolute;
+  left: 50%;
+  top: 4.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: max-content;
+  max-width: min(36rem, 100% - 2rem);
+  transform: translateX(-50%);
+  padding: 0.35rem 0.5rem 0.35rem 1rem;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.6rem), calc(100% - 0.36rem) 100%, 0 100%);
+  font: 500 var(--fs-sm)/1.3 var(--font);
+}
+
+.game-slow[hidden] {
+  display: none;
+}
+
+.game-slow p {
+  margin: 0;
+}
+
+.game-slow button {
+  min-height: max(44px, 2.75rem);
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* By touch, big enough to tap. */
+.is-touch .quality-levels label {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+}
+
+.is-touch .game-slow button {
+  min-height: 48px;
+  min-width: 48px;
+}

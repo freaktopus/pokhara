@@ -1,0 +1,43 @@
+{
+  "_about": "What shopkeepers and passers-by say (docs/specs/shared-world.md S10). Each line is pre-rendered by pipeline/voices/characters.py with Eka, Ampixa's Nepali TTS, into public/voices/<id>.mp3. voices: each role's pitch, size and length, as in characters.json. Keep lines short, friendly and fit for all ages; no brands. Ids are file names: rename a line's id only together with its file.",
+  "voices": {
+    "shop": { "pitch": 0.86, "size": 0.97, "length": 1, "where": "shop" },
+    "tea": { "pitch": 0.94, "size": 1, "length": 1.03, "where": "shop" },
+    "momo": { "pitch": 1, "size": 0.98, "length": 0.98, "where": "shop" },
+    "guesthouse": { "pitch": 1.06, "size": 1.03, "length": 0.98, "where": "shop" },
+    "kid": { "pitch": 1.3, "size": 1.17, "length": 0.97, "where": "street" },
+    "elder": { "pitch": 0.86, "size": 0.9, "length": 1.15, "where": "street" }
+  },
+  "lines": [
+    { "id": "shop-1", "who": "shop", "ne": "नमस्ते! के चाहियो?", "en": "Namaste! What would you like?" },
+    { "id": "shop-2", "who": "shop", "ne": "आउनुहोस्, हेरेर जानुहोस्!", "en": "Come in, have a look before you go!" },
+    { "id": "shop-3", "who": "shop", "ne": "सस्तो पनि, राम्रो पनि!", "en": "Cheap, and good too!" },
+    { "id": "shop-4", "who": "shop", "ne": "भित्र आउनुहोस् न।", "en": "Do come inside." },
+    { "id": "shop-5", "who": "shop", "ne": "पानी, बिस्कुट, सबै छ!", "en": "Water, biscuits, we have it all!" },
+    { "id": "shop-6", "who": "shop", "ne": "धन्यवाद, फेरि आउनुहोला!", "en": "Thank you, come again!" },
+    { "id": "tea-1", "who": "tea", "ne": "तातो चिया तयार छ!", "en": "Hot tea is ready!" },
+    { "id": "tea-2", "who": "tea", "ne": "कुन चिया खानुहुन्छ, दूध कि कालो?", "en": "Which tea would you like, milk or black?" },
+    { "id": "tea-3", "who": "tea", "ne": "तातो चिया खानुहुन्छ?", "en": "Would you like some hot tea?" },
+    { "id": "tea-4", "who": "tea", "ne": "बस्नुहोस् है, चिया आउँदै छ।", "en": "Have a seat, the tea is coming." },
+    { "id": "tea-5", "who": "tea", "ne": "आज चिसो छ, तातो चिया खानुहोस्!", "en": "It's chilly today, have some hot tea!" },
+    { "id": "momo-1", "who": "momo", "ne": "तातो तातो मम तयार छ!", "en": "Hot, hot momos are ready!" },
+    { "id": "momo-2", "who": "momo", "ne": "एक प्लेट मम खानुहुन्छ?", "en": "Would you like a plate of momos?" },
+    { "id": "momo-3", "who": "momo", "ne": "तरकारीको मम पनि पाइन्छ।", "en": "You can get veg momos too." },
+    { "id": "momo-4", "who": "momo", "ne": "अचार अलि पिरो छ है!", "en": "The pickle is a bit spicy, mind!" },
+    { "id": "guesthouse-1", "who": "guesthouse", "ne": "कोठा चाहिन्छ? ताल देखिन्छ!", "en": "Need a room? You can see the lake!" },
+    { "id": "guesthouse-2", "who": "guesthouse", "ne": "राम्रो कोठा, सस्तो भाडा!", "en": "A nice room, and cheap!" },
+    { "id": "guesthouse-3", "who": "guesthouse", "ne": "हिमाल देखिने कोठा छ।", "en": "We have a room with a mountain view." },
+    { "id": "guesthouse-4", "who": "guesthouse", "ne": "तातो पानी छ, बिहानको खाना पनि!", "en": "Hot water, and breakfast too!" },
+    { "id": "kid-1", "who": "kid", "ne": "नमस्ते!", "en": "Namaste!" },
+    { "id": "kid-2", "who": "kid", "ne": "छिटो आऊ, स्कुल जाने बेला भयो!", "en": "Come quick, it's time for school!" },
+    { "id": "kid-3", "who": "kid", "ne": "आज छुट्टी हो!", "en": "Today's a holiday!" },
+    { "id": "kid-4", "who": "kid", "ne": "म पहिले पुग्छु!", "en": "I'll get there first!" },
+    { "id": "kid-5", "who": "kid", "ne": "को पहिले पुग्छ?", "en": "Who gets there first?" },
+    { "id": "elder-1", "who": "elder", "ne": "बिस्तारै जानू है।", "en": "Go slowly, won't you." },
+    { "id": "elder-2", "who": "elder", "ne": "आज मौसम राम्रो छ।", "en": "The weather is lovely today." },
+    { "id": "elder-3", "who": "elder", "ne": "माछापुच्छ्रे कति राम्रो देखिएको!", "en": "How beautiful Machhapuchhre looks!" },
+    { "id": "elder-4", "who": "elder", "ne": "खाना खायौ?", "en": "Have you eaten?" },
+    { "id": "elder-5", "who": "elder", "ne": "सन्चै छौ?", "en": "Are you keeping well?" },
+    { "id": "elder-6", "who": "elder", "ne": "बाटोमा ध्यान देऊ है।", "en": "Mind the road, won't you." }
+  ]
+}

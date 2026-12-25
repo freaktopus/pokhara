@@ -1,0 +1,12 @@
+{
+ "_about": "Paragliding over Phewa (engine/game/src/paraglide.rs, src/core/paraglide.ts). launch: OpenStreetMap way 341399497, the old paragliding take-off below Sarangkot's top; landing: way 197338918, the old landing field by the lake's north-east shore. Places are [longitude, latitude]; facing (which way you run) and the wind's from are compass bearings, degrees; wind speed in m/s. lookout: where a tandem flight goes for the view, over the lake; thermals: two the local pilots count on, by eye. Data © OpenStreetMap contributors, ODbL 1.0.",
+ "city": "pokhara",
+ "launch": { "at": [83.951507, 28.243568], "facing": 140 },
+ "landing": {
+  "at": [83.95068, 28.221174],
+  "outline": [[83.950248, 28.221352], [83.94983, 28.220946], [83.950192, 28.220783], [83.950916, 28.221048], [83.951532, 28.221256], [83.951458, 28.221565]]
+ },
+ "wind": { "from": 160, "speed": 2.3 },
+ "lookout": [83.9465, 28.2172],
+ "thermals": [[83.95385, 28.24135], [83.9497, 28.2335]]
+}

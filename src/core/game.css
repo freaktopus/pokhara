@@ -1,0 +1,276 @@
+/* The game's HTML layer over the engine's canvas: speed, radar, keys, the radio, the full map's frame and the way
+   back. Tokens (colour, type, space, motion, icons) come from landing.css. The middle of the screen stays clear:
+   everything sits at the edges. */
+
+:root {
+  --i-mouse: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><rect x='6' y='3' width='12' height='18' rx='6'/><path d='M12 7v3.5'/></svg>");
+}
+
+/* Without WebGL 2: what's missing and the way back, on a sheet over the front page's still picture. */
+.game-stub {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  gap: 0.25rem;
+  overflow: auto;
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--ink);
+  background: linear-gradient(var(--plate), var(--plate)), url('/landing/pokhara.webp') 52% 50% / cover;
+  font: 500 var(--fs-md)/1.5 var(--font);
+}
+
+.game-stub-city {
+  margin: 0;
+  font: 400 clamp(3rem, 9vw, 7rem)/1.2 var(--name);
+}
+
+.game-stub h2 {
+  max-width: 36rem;
+  margin: 0.5rem 0 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.game-stub p {
+  margin: 0.25rem 0;
+}
+
+.game-stub a {
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
+.game-stub button {
+  min-height: 3.5rem;
+  margin-top: 1rem;
+  padding: 0 calc(var(--lean) + 1rem) 0 1.4rem;
+  border: 0;
+  font: 650 var(--fs-lg)/1 var(--font);
+  cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+
+.game-stub button:focus-visible {
+  outline-offset: -6px;
+}
+
+.game-stub .game-stub-other {
+  max-width: 36rem;
+  color: var(--quiet);
+}
+
+.game-stub-photos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 1.25rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.game-stub-photos li {
+  display: grid;
+  width: 11rem;
+  font-weight: 600;
+}
+
+.game-stub-photos img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.game-stub-photos small {
+  color: var(--quiet);
+  font: 400 var(--fs-xs)/1.3 var(--font);
+}
+
+/* The game: the engine's canvas fills the screen, with a thin HTML layer on top. The section stays in the page once
+   the engine owns its canvas, only hidden, so going back to the map and in again needs no restart. */
+.game {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  visibility: hidden;
+  background: var(--surface);
+  font-family: var(--font);
+  line-height: var(--lh);
+}
+
+.game.is-on {
+  visibility: visible;
+}
+
+/* As a ride starts the HUD settles in from the edges: the top row drops in, the instruments rise a beat later. */
+.game.is-on > :is(.game-gear, .game-hud, .game-radar, .game-credit),
+.game.is-on .social-bar {
+  animation: hud-rise var(--t-slow) var(--ease) both;
+}
+
+.game.is-on > .game-gear,
+.game.is-on .social-bar {
+  animation-name: hud-drop;
+}
+
+.game.is-on > :is(.game-hud, .game-radar) {
+  animation-delay: 90ms;
+}
+
+.game.is-on > .game-credit {
+  animation-delay: 180ms;
+}
+
+@keyframes hud-rise {
+  from {
+    opacity: 0;
+    translate: 0 0.6rem;
+  }
+}
+
+@keyframes hud-drop {
+  from {
+    opacity: 0;
+    translate: 0 -0.6rem;
+  }
+}
+
+/* The canvas's box: smaller than the screen and stretched over it when the game draws fewer pixels (quality.ts). */
+.game-view {
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+}
+
+#saptara-game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+/* A soft shade along the bottom edge, so the credit, keys and speed read over a white wall or snow. Before the
+   HUD in paint order: over the canvas, under everything else. */
+.game::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4.5rem;
+  background: linear-gradient(to top, var(--shade), transparent);
+  pointer-events: none;
+}
+
+/* Speed, bottom right: a large numeral on a plate, so it reads over snow and white walls alike. */
+.game-hud {
+  position: absolute;
+  right: 1.1rem;
+  bottom: 1.6rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  padding: 0.45rem 1rem 0.3rem 2.2rem;
+  font: 400 3.1rem/1 var(--name);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 1.6rem 100%);
+  pointer-events: none;
+}
+
+.game-speed {
+  min-width: 1.75ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-unit {
+  color: var(--quiet);
+  font: 600 var(--fs-sm)/1 var(--font);
+}
+
+/* The car radio's station name, for a few seconds after R (radio.ts): a "now playing" chip, under the top row
+   where the ring flight's HUD goes (you are in a car or a plane, never both). */
+.game-radio {
+  position: absolute;
+  left: 50%;
+  top: 4.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  transform: translateX(-50%);
+  padding: 0.5rem 1.6rem 0.5rem 0.6rem;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%);
+  font: 600 var(--fs-md)/1.3 var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: hud-drop var(--t-med) var(--ease);
+}
+
+.game-radio::before {
+  content: '';
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(20,17,23)' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='8' width='18' height='12.5' rx='2.5'/><path d='M7 8l9.5-4.5'/><circle cx='15.5' cy='14.2' r='2.6'/><path d='M6.5 12.5h3.5M6.5 16h3.5'/></svg>") center / 1.1rem no-repeat,
+    linear-gradient(var(--ink), var(--ink));
+}
+
+/* Three bars dancing to the music. */
+.game-radio::after {
+  content: '';
+  flex: none;
+  width: 0.85rem;
+  height: 0.8rem;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 100% / 3px 45% no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 50% 100% / 3px 95% no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 100% 100% / 3px 65% no-repeat;
+  animation: eq 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes eq {
+  to {
+    background-size: 3px 90%, 3px 35%, 3px 100%;
+  }
+}
+
+.game-radio[hidden] {
+  display: none;
+}
+
+/* OpenStreetMap's credit (ODbL), under the radar that shows its map; the others are in the menu (credits.ts). */
+.game-credit {
+  position: absolute;
+  left: 1.1rem;
+  bottom: 0.15rem;
+  width: 11.5rem;
+  margin: 0;
+  color: var(--ink);
+  font: 500 var(--fs-xs)/1.5 var(--font);
+  text-align: center;
+  text-shadow: 0 1px 2px var(--ground);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .game-radio {
+    top: 7.25rem;
+  }
+  .game-hud {
+    font-size: 2.4rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .game-radio {
+    top: 10.25rem;
+  }
+}

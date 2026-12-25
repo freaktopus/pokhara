@@ -1,0 +1,43 @@
+{
+  "_about": "Safe chat (docs/specs/shared-world.md S4): the only things players can say. Ids are stable; never reuse one for a different meaning. Keep every phrase friendly for all ages.",
+  "groups": [
+    { "id": "hello", "name": { "en": "Hello", "ne": "नमस्कार" }, "phrases": [
+      { "id": 1, "en": "Namaste!", "ne": "नमस्ते!" },
+      { "id": 2, "en": "Hi! How are you?", "ne": "हाय! कस्तो छ?" },
+      { "id": 3, "en": "I'm good, thanks!", "ne": "म ठिक छु, धन्यवाद!" },
+      { "id": 4, "en": "Nice to meet you!", "ne": "भेटेर खुसी लाग्यो!" },
+      { "id": 5, "en": "Where are you from?", "ne": "तपाईं कहाँबाट हो?" },
+      { "id": 6, "en": "Goodbye, see you!", "ne": "बिदा, फेरि भेटौँला!" }
+    ] },
+    { "id": "play", "name": { "en": "Play", "ne": "खेल" }, "phrases": [
+      { "id": 20, "en": "Want to play?", "ne": "खेल्ने?" },
+      { "id": 21, "en": "Let's race!", "ne": "दौड गरौँ!" },
+      { "id": 22, "en": "Let's fly the ring course!", "ne": "रिङ उडान खेलौँ!" },
+      { "id": 23, "en": "Follow me!", "ne": "मलाई पछ्याउनुस्!" },
+      { "id": 24, "en": "Wait for me!", "ne": "मलाई पर्खनुस्!" },
+      { "id": 25, "en": "Good game!", "ne": "राम्रो खेल!" },
+      { "id": 26, "en": "Well done!", "ne": "स्याबास!" },
+      { "id": 27, "en": "One more time?", "ne": "एक पटक फेरि?" }
+    ] },
+    { "id": "places", "name": { "en": "Places", "ne": "ठाउँ" }, "phrases": [
+      { "id": 40, "en": "Meet me at Lakeside!", "ne": "लेकसाइडमा भेटौँ!" },
+      { "id": 41, "en": "Let's go to the airport!", "ne": "विमानस्थल जाऔँ!" },
+      { "id": 42, "en": "Let's go to Phewa Lake!", "ne": "फेवा ताल जाऔँ!" },
+      { "id": 43, "en": "Look at Machhapuchhre!", "ne": "माछापुच्छ्रे हेर्नुस्!" },
+      { "id": 44, "en": "Let's eat momo!", "ne": "मम खाऔँ!" },
+      { "id": 45, "en": "Let's have tea!", "ne": "चिया खाऔँ!" },
+      { "id": 46, "en": "This way!", "ne": "यता!" }
+    ] },
+    { "id": "feel", "name": { "en": "Feelings", "ne": "भावना" }, "phrases": [
+      { "id": 60, "en": "Yes!", "ne": "हो!" },
+      { "id": 61, "en": "No, thanks.", "ne": "पर्दैन, धन्यवाद।" },
+      { "id": 62, "en": "Wow!", "ne": "वाह!" },
+      { "id": 63, "en": "Ha ha!", "ne": "हाहा!" },
+      { "id": 64, "en": "So beautiful!", "ne": "कति राम्रो!" },
+      { "id": 65, "en": "Thank you!", "ne": "धन्यवाद!" },
+      { "id": 66, "en": "Sorry!", "ne": "माफ गर्नुस्!" },
+      { "id": 67, "en": "I'm lost!", "ne": "म हराएँ!" },
+      { "id": 68, "en": "Be right back.", "ne": "एकछिनमा आउँछु।" }
+    ] }
+  ]
+}

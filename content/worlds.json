@@ -1,0 +1,11 @@
+{
+  "_about": "The worlds one Saptara server hosts (docs/specs/shared-world.md S2). Players pick one and meet whoever is in it. Names are places in Nepal.",
+  "worlds": [
+    { "id": "phewa", "name": { "en": "Phewa", "ne": "फेवा" } },
+    { "id": "machhapuchhre", "name": { "en": "Machhapuchhre", "ne": "माछापुच्छ्रे" } },
+    { "id": "sarangkot", "name": { "en": "Sarangkot", "ne": "सराङकोट" } },
+    { "id": "begnas", "name": { "en": "Begnas", "ne": "बेगनास" } },
+    { "id": "annapurna", "name": { "en": "Annapurna", "ne": "अन्नपूर्ण" } },
+    { "id": "seti", "name": { "en": "Seti", "ne": "सेती" } }
+  ]
+}

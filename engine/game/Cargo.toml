@@ -1,0 +1,35 @@
+[package]
+name = "saptara-game"
+description = "Saptara's game: a Bevy app compiled to WebAssembly."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+saptara-rides = { path = "../rides" }
+saptara-sim = { path = "../sim" }
+wasm-bindgen = "=0.2.130"
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std",
+  "async_executor",
+  "bevy_asset",
+  "bevy_log",
+  "bevy_winit",
+  "bevy_window",
+  "webgl2",
+  "bevy_render",
+  "bevy_core_pipeline",
+  "bevy_pbr",
+  "bevy_light",
+  "bevy_camera",
+  "bevy_color",
+  "bevy_image",
+  "bevy_mesh",
+  "bevy_shader",
+  "bevy_material",
+  "bevy_post_process", # bloom (ADR 0017)
+] }

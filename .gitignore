@@ -1,0 +1,25 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+tests/screenshots/__output__/
+pipeline/.cache/
+
+# Design references (screenshots of other products): local only, never shipped or committed
+refs/
+
+# Logo options for review; not shipped (pipeline/brand/build-logo.ts --options)
+logo-options/
+
+# The game engine (decision 0016): Rust build output and the generated WASM
+engine/target/
+public/engine/
+
+# The shared-world server's local database (accounts, rupees, scores) and its WAL files
+engine/server/saptara.db*
+
+/.justless/
+/.claude/worktrees/
+__pycache__/
+.vercel
+.env*

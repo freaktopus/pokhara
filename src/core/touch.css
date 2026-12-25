@@ -1,0 +1,617 @@
+/* Playing by touch (touch.ts): the stick, the vehicle's buttons, the radar as the map's button and the "more" menu,
+   and the HUD, the panels and the full map laid out round them. Everything here is under .is-touch: a mouse and
+   keyboard never see it. Tokens (colour, type, space, icons) come from landing.css. The thumbs own the bottom
+   corners, the instruments the top ones, and the middle stays clear. */
+
+:root {
+  --i-go: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='M5.5 12.5L12 6l6.5 6.5M5.5 19L12 12.5l6.5 6.5'/></svg>");
+  --i-slow: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='M5.5 5L12 11.5 18.5 5M5.5 11.5L12 18l6.5-6.5'/></svg>");
+  --i-brake: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='6'/><path d='M12 9v3.4M12 15v.1M4.6 5.5a10 10 0 0 0 0 13M19.4 5.5a10 10 0 0 1 0 13'/></svg>");
+  --i-horn: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 10v4h3.5l7 4.5v-13L6.5 10zM17 9.2a4 4 0 0 1 0 5.6M19.6 6.5a8 8 0 0 1 0 11'/></svg>");
+  --i-radio: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='8' width='18' height='12.5' rx='2.5'/><path d='M7 8l9.5-4.5'/><circle cx='15.5' cy='14.2' r='2.6'/><path d='M6.5 12.5h3.5M6.5 16h3.5'/></svg>");
+  --i-off: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M11 4H5v16h6M10 12h10.5M16.5 8l4 4-4 4'/></svg>");
+  --i-on: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M13 4h6v16h-6M3.5 12H14M10 8l4 4-4 4'/></svg>");
+  --i-jump: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M12 16V4.5M6.5 10L12 4.5l5.5 5.5M5 20.5h14'/></svg>");
+  --i-paddle: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18.5 3.5L9 13M9.5 12.5c1.5 2 .6 5.6-4.8 7-.6-.1-1-.5-1.1-1.1 1.4-5.4 4-7.4 5.9-5.9zM16.5 3l4.5 4'/></svg>");
+  --i-map: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 4L3.5 6.2V20L9 17.8l6 2.2 5.5-2.2V4L15 6.2zM9 4v13.8M15 6.2V20'/></svg>");
+  --i-close: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'><path d='M6 6l12 12M18 6L6 18'/></svg>");
+  --i-dots: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='5' cy='12' r='2.2'/><circle cx='12' cy='12' r='2.2'/><circle cx='19' cy='12' r='2.2'/></svg>");
+  --i-wave: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M8 12.5V6a1.5 1.5 0 0 1 3 0v5M11 11V4.2a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V12M17 9a1.5 1.5 0 0 1 3 0v5.5a6.5 6.5 0 0 1-12.2 3.2L4.6 13a1.5 1.5 0 0 1 2.5-1.6L8 12.6'/></svg>");
+  --i-namaste: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3.5V17M12 3.5C10 5 9 8 8.6 11.5L4.5 16v4.5h5L12 17M12 3.5c2 1.5 3 4.5 3.4 8l4.1 4.5v4.5h-5L12 17'/></svg>");
+  --i-dance: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='13' cy='4.6' r='2.1'/><path d='M4.5 7l5.5 3 4-.8L19.5 5M11.5 10l-1 5.5 4.5 2L13.5 22M10.5 15.5L5.5 19'/></svg>");
+  --i-cheer: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='7' r='2.3'/><path d='M4.5 4.5l4 7.5h7l4-7.5M9 12v9M15 12v9M9 16.5h6'/></svg>");
+  --i-scooter: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='17.5' r='2.5'/><circle cx='18.5' cy='17.5' r='2.5'/><path d='M8.5 17.5h4.2c.2-3.6 1.8-6 4.2-7.2L14.8 5h-2.6M16.9 10.3l1 4.7M3.5 13h6.5'/></svg>");
+  --i-car: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 17v-4.5l2.2-6h12.6l2.2 6V17zM3.5 12.5h17M6 17v2.5M18 17v2.5M7 14.8h.1M17 14.8h.1'/></svg>");
+}
+
+/* What each button does: its icon. */
+[data-word='go'],
+[data-word='run'],
+[data-word='faster'] {
+  --icon: var(--i-go);
+}
+[data-word='slower'],
+[data-word='back'] {
+  --icon: var(--i-slow);
+}
+[data-word='brake'],
+[data-word='flare'] {
+  --icon: var(--i-brake);
+}
+[data-word='horn'] {
+  --icon: var(--i-horn);
+}
+[data-word='radio'] {
+  --icon: var(--i-radio);
+}
+[data-word='off'],
+[data-word='out'] {
+  --icon: var(--i-off);
+}
+[data-word='on'] {
+  --icon: var(--i-on);
+}
+[data-word='jump'] {
+  --icon: var(--i-jump);
+}
+[data-word='paddle'] {
+  --icon: var(--i-paddle);
+}
+[data-word='more'] {
+  --icon: var(--i-dots);
+}
+[data-word='close'] {
+  --icon: var(--i-close);
+}
+[data-word='planes'],
+[data-word='plane'] {
+  --icon: var(--i-plane);
+}
+[data-word='view'] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12z'/><circle cx='12' cy='12' r='3'/></svg>");
+}
+[data-word='talk'] {
+  --icon: var(--i-talk);
+}
+[data-word='clothes'] {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M8.5 3.5 3 7l2 4 2.5-1v10.500h9V10l2.500 1 2-4-5.500-3.500a3.500 3.500 0 0 1-7 0z'/></svg>");
+}
+[data-word='passport'] {
+  --icon: var(--i-passport);
+}
+[data-word='scores'] {
+  --icon: var(--i-trophy);
+}
+[data-word='wave'] {
+  --icon: var(--i-wave);
+}
+[data-word='namaste'] {
+  --icon: var(--i-namaste);
+}
+[data-word='dance'] {
+  --icon: var(--i-dance);
+}
+[data-word='cheer'] {
+  --icon: var(--i-cheer);
+}
+[data-word='scooter'] {
+  --icon: var(--i-scooter);
+}
+[data-word='car'] {
+  --icon: var(--i-car);
+}
+
+.touch,
+.touch-shut {
+  display: none;
+}
+
+.is-touch .game {
+  /* From the screen's edges, clear of a notch and the home bar. */
+  --left: max(0.75rem, env(safe-area-inset-left));
+  --right: max(0.75rem, env(safe-area-inset-right));
+  --top: max(0.75rem, env(safe-area-inset-top));
+  --bottom: max(0.75rem, env(safe-area-inset-bottom));
+  --tap: max(48px, 3.25rem); /* the smallest thing to hit */
+  --dial: 6.25rem; /* the radar */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- The controls ---------- */
+
+.is-touch .touch {
+  position: absolute;
+  inset: 0;
+  display: block;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.touch > * {
+  position: absolute;
+  pointer-events: auto;
+}
+
+.touch [hidden] {
+  display: none !important;
+}
+
+.touch button,
+.touch-shut {
+  padding: 0;
+  border: 1px solid var(--hair);
+  font: 600 0.75rem/1.2 var(--font);
+  cursor: pointer;
+}
+
+.touch button::before,
+.touch-shut::before {
+  content: '';
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.touch button:focus-visible,
+.touch-shut:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Round, its icon over its word. */
+.touch-btn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.1rem;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  transition: transform var(--t-fast);
+}
+
+.touch-btn.is-down {
+  transform: scale(0.94);
+  border-color: var(--ink);
+  --gloss-shine: 0.04; /* pressed in, it turns from the light */
+}
+
+/* The right thumb: the main button in the corner, the second beside it, the rest in a row above. */
+.touch-actions {
+  right: var(--right);
+  bottom: calc(var(--bottom) + 0.5rem);
+  display: flex;
+  flex-flow: row-reverse wrap-reverse;
+  align-items: center;
+  gap: 0.6rem;
+  width: 11.75rem;
+}
+
+.touch-actions .touch-btn {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 0.6875rem;
+}
+
+.touch-actions .touch-btn:nth-child(2) {
+  width: 4.5rem;
+  height: 4.5rem;
+  font-size: 0.8125rem;
+}
+
+/* The one that matters most: the largest, with a stronger rim. */
+.touch-actions .touch-btn.is-main {
+  width: 6rem;
+  height: 6rem;
+  font-size: 0.9375rem;
+}
+
+.touch-btn.is-main::before {
+  width: 2rem;
+  height: 2rem;
+}
+
+/* The left thumb: the stick's base, and the space round it where the thumb may land. */
+.touch-stick {
+  left: 0;
+  bottom: 0;
+  width: min(44%, 18rem);
+  height: min(56%, 17rem);
+}
+
+.touch-base {
+  position: absolute;
+  left: calc(var(--left) + 0.25rem);
+  bottom: calc(var(--bottom) + 0.5rem);
+  width: 8.5rem;
+  height: 8.5rem;
+  border: 1px solid var(--hair);
+  border-radius: 50%;
+}
+
+.touch-base.is-down {
+  border-color: var(--ink);
+}
+
+.touch-base b {
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.85;
+}
+
+/* Which ways it goes: an arrow each, up, down, left and right; in a plane, where pushing up and down leads. */
+.touch-base i {
+  position: absolute;
+  inset: 0.4rem auto auto 0;
+  width: 100%;
+  color: var(--ink);
+  font: 700 0.75rem/1 var(--font);
+  text-align: center;
+}
+
+.touch-base i:nth-child(2) {
+  inset: auto auto 0.4rem 0;
+}
+
+.touch-base i:empty {
+  inset: 0.45rem auto auto calc(50% - 0.5rem);
+  width: 1rem;
+  height: 1rem;
+  background: var(--ink);
+  transform: rotate(-90deg);
+  -webkit-mask: var(--i-chevron) center / contain no-repeat;
+  mask: var(--i-chevron) center / contain no-repeat;
+}
+
+.touch-base i:empty:nth-child(2) {
+  inset: auto auto 0.45rem calc(50% - 0.5rem);
+  transform: rotate(90deg);
+}
+
+.touch-base i:empty:nth-child(3) {
+  inset: calc(50% - 0.5rem) auto auto 0.45rem;
+  transform: rotate(180deg);
+}
+
+.touch-base i:empty:nth-child(4) {
+  inset: calc(50% - 0.5rem) 0.45rem auto auto;
+  transform: none;
+}
+
+/* On wheels and in a boat the stick only steers. */
+.touch:is([data-vehicle='0'], [data-vehicle='1'], [data-vehicle='4']) .touch-base i:nth-child(-n + 2),
+.touch[data-vehicle='6'] .touch-stick {
+  display: none;
+}
+
+/* ---------- Top left: the radar, which opens the map, with the way back and the speed beside it ---------- */
+
+.is-touch .game-radar,
+.is-touch .touch-map {
+  left: var(--left);
+  top: var(--top);
+  bottom: auto;
+  width: var(--dial);
+  height: var(--dial);
+}
+
+.is-touch .touch-map {
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+.touch-map::before {
+  display: none;
+}
+
+.touch-map span {
+  --icon: var(--i-map);
+  position: absolute;
+  left: 50%;
+  bottom: -0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  transform: translateX(-50%);
+  padding: 0.2rem 1rem 0.2rem 0.5rem;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6rem) 100%, 0 100%);
+  background: var(--plate);
+  white-space: nowrap;
+}
+
+.touch-map span::before {
+  content: '';
+  width: 0.95rem;
+  height: 0.95rem;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.is-touch .game-hud {
+  left: calc(var(--left) + var(--dial) + 0.85rem);
+  right: auto;
+  top: calc(var(--top) + 52px);
+  bottom: auto;
+  width: max-content;
+  font-size: 2.25rem;
+}
+
+.is-touch .game-speed {
+  min-width: 0;
+}
+
+/* The hour stands beside the radar, over the speed. */
+.is-touch .sky {
+  top: var(--top);
+  left: calc(var(--left) + var(--dial) + 0.85rem);
+}
+
+/* ---------- Top right: the world, the rupees and "more" ---------- */
+
+.is-touch .social-state {
+  flex-flow: row wrap;
+  justify-content: flex-end;
+  top: var(--top);
+  left: auto;
+  right: calc(var(--right) + var(--tap) + 48px + 1rem);
+  max-width: calc(100% - var(--left) - var(--dial) - 10.5rem - var(--tap) - 48px - var(--right) - 2rem); /* clear of the hour */
+}
+
+.is-touch :is(.social-badge, .social-rupees) {
+  height: 2.25rem;
+  padding: 0 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.is-touch .social-rupees {
+  order: 1; /* next to "more"; the world goes under it when there's no room */
+  padding-left: 0.35rem;
+  font-size: var(--fs-lg);
+}
+
+.is-touch .social-key {
+  display: none; /* in the "more" menu */
+}
+
+.is-touch .touch-dots {
+  top: var(--top);
+  right: calc(var(--right) + 48px + 0.5rem); /* beside the gear */
+}
+
+.touch-dots span,
+.touch-shut span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.touch-more {
+  z-index: 1; /* over the buttons, on a short screen */
+  top: calc(var(--top) + var(--tap) + 0.5rem);
+  right: var(--right);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  width: min(21rem, calc(100% - 1.5rem));
+  max-height: calc(100% - var(--top) - var(--bottom) - var(--tap) - 0.5rem);
+  overflow: auto;
+  padding: 0.5rem;
+  border-top: 3px solid var(--ink);
+}
+
+.touch.is-more :is(.touch-actions, .touch-fly) {
+  visibility: hidden;
+}
+
+.touch .touch-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: max(54px, 3.75rem);
+  padding: 0.35rem 0.25rem;
+  border: 0;
+  font-size: 0.8125rem;
+}
+
+/* At an airport: its choices, a tap away instead of over the controls (touch.ts shows it). */
+.touch .touch-fly {
+  top: calc(var(--top) + var(--tap) + 0.6rem);
+  right: var(--right);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--tap);
+  padding: 0 1.7rem 0 0.8rem;
+  border: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%);
+  font-size: var(--fs-sm);
+}
+
+.is-touch .social-airport:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+/* ---------- Between them ---------- */
+
+.is-touch .game-credit {
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) / 2 + 0.1rem);
+  width: max-content;
+  translate: -50% 0;
+}
+
+.is-touch :is(.social-ring, .game-radio) {
+  top: calc(var(--top) + 3.25rem);
+}
+
+.is-touch .social-toasts {
+  top: calc(var(--top) + 3.25rem);
+  width: min(30rem, calc(100% - 2rem));
+}
+
+.is-touch .social-ring:not([hidden]) ~ .social-toasts,
+.is-touch .game-radio:not([hidden]) ~ .social .social-toasts {
+  top: calc(var(--top) + 6.75rem);
+}
+
+/* ---------- Panels: what to say, the scores, the airport. The controls step back while one is open ---------- */
+
+.is-touch .game.is-panel :is(.touch, .game-hud, .game-credit) {
+  visibility: hidden;
+}
+
+/* The airport's choices wait unseen behind their button: the radar and the speed stay (social.css hides them on a
+   narrow screen while a panel is up). */
+.is-touch .game.is-on:not(.is-panel) :is(.game-radar, .game-hud) {
+  visibility: visible;
+}
+
+.is-touch .game .social-panel {
+  inset: calc(max(44px, 2.75rem) + 1.2rem) var(--right) auto auto; /* under the gear */
+  width: min(30rem, calc(100% - var(--left) - var(--right)));
+  height: fit-content;
+  max-height: calc(100% - max(44px, 2.75rem) - 1.2rem - var(--bottom));
+  overflow: auto;
+}
+
+.is-touch .game .social-menu .social-list {
+  grid-template-columns: 1fr 1fr;
+}
+
+.is-touch .social-item {
+  min-height: 48px;
+}
+
+.is-touch .social :is(kbd, .social-hint) {
+  display: none;
+}
+
+.is-touch .social-close {
+  min-height: 48px;
+}
+
+.is-touch .touch-shut {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: none;
+}
+
+.is-touch .social-panel h2 {
+  margin-right: 3rem;
+}
+
+@media (orientation: portrait) {
+  .is-touch .game {
+    --foot: 1.1rem; /* the credit, under the controls */
+  }
+
+  .is-touch :is(.touch-actions, .touch-base) {
+    bottom: calc(var(--bottom) + var(--foot));
+  }
+
+  .is-touch .touch-stick {
+    width: calc(100% - var(--right) - 12.25rem);
+    height: 17rem;
+  }
+
+  /* The speed under the radar, and the world's name cut short if it must be. */
+  .is-touch .game-hud {
+    left: calc(var(--left) + 0.25rem);
+    top: calc(var(--top) + var(--dial) + 1.1rem);
+  }
+
+  .is-touch .social-state {
+    top: calc(var(--top) + 52px); /* under the hour, clear of the passport */
+    right: calc(var(--right) + 4rem);
+    max-width: calc(100% - var(--left) - var(--dial) - var(--right) - 5rem);
+  }
+
+  /* Beside the speed, under who is here; the slip below them all. */
+  .is-touch .pass .pass-corner {
+    top: calc(var(--top) + 52px + 2.6rem);
+  }
+
+  .is-touch .pass-lure {
+    max-width: 10rem;
+  }
+
+  .is-touch .pass .pass-press {
+    top: calc(var(--top) + var(--dial) + 4.75rem);
+  }
+
+  .is-touch .social-badge {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.75rem;
+    line-height: 2.1rem;
+    text-overflow: ellipsis;
+  }
+
+  .is-touch .social-badge::before {
+    margin-right: 0.4rem;
+  }
+
+  .touch .touch-fly {
+    top: calc(var(--top) + var(--tap) + 3.25rem);
+  }
+
+  .is-touch :is(.social-ring, .game-radio, .social-toasts) {
+    top: calc(var(--top) + var(--dial) + 4.5rem);
+  }
+
+  .is-touch .social-ring:not([hidden]) ~ .social-toasts,
+  .is-touch .game-radio:not([hidden]) ~ .social .social-toasts {
+    top: calc(var(--top) + var(--dial) + 8rem);
+  }
+
+  /* Along the bottom, by the thumbs. */
+  .is-touch .game .social-panel {
+    inset: auto var(--right) var(--bottom) var(--left);
+    width: auto;
+    margin: 0;
+  }
+}
+
+/* ---------- Before a ride ---------- */
+
+.is-touch .social-sheet {
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.is-touch .social-card {
+  max-height: calc(100dvh - 2rem); /* what the browser's address bar leaves */
+}
+
+.is-touch .areas-start .is-area:not(.is-usual) {
+  padding-inline: 0.9rem;
+}
+
+/* A phone on its side: room for the choices. */
+@media (max-height: 520px) {
+  .is-touch .social-sheet .social-card {
+    padding-top: 0.6rem;
+  }
+}

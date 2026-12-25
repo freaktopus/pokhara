@@ -1,0 +1,6 @@
+/* Three palettes sampled from photographs (see ../seven-stars.md): pa blue hour, pb first light, pc after rain. */
+@font-face{font-family:Yatra;src:url(../../../src/ui/fonts/yatra-one.woff2)}
+.pa{--ground:oklch(.19 .035 268);--surface:oklch(.27 .055 268);--ink:oklch(.93 .012 265);--quiet:oklch(.76 .03 268);--accent:oklch(.75 .135 50);--warn:oklch(.70 .18 22)}
+.pb{--ground:oklch(.185 .012 305);--surface:oklch(.265 .018 320);--ink:oklch(.945 .014 60);--quiet:oklch(.78 .022 350);--accent:oklch(.765 .125 36);--warn:oklch(.88 .13 98)}
+.pc{--ground:oklch(.205 .018 165);--surface:oklch(.29 .026 150);--ink:oklch(.945 .008 220);--quiet:oklch(.78 .016 200);--accent:oklch(.84 .10 76);--warn:oklch(.70 .17 28)}
+:root{--ui:system-ui,'Noto Sans','Noto Sans Devanagari',sans-serif;--d:Yatra}

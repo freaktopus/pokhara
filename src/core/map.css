@@ -1,0 +1,466 @@
+/* The radar and the full map (map.ts draws them; chart.ts has their colours): the chart fills the screen and the panel
+   beside it hangs from its line. The map opens out of the radar and goes back into it (game.ts). */
+
+/* The radar: the chart under a lens. By night it is dimmed with the street, so it never dazzles. */
+.game-radar {
+  position: absolute;
+  left: 1.1rem;
+  bottom: 1.6rem;
+  width: 11.5rem;
+  height: 11.5rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--ground), 0 0 0 4px var(--quiet);
+  cursor: pointer;
+}
+
+.game.is-night .game-radar {
+  filter: brightness(0.72);
+}
+
+.game-map {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(18rem, 23rem) minmax(0, 1fr);
+  background: var(--ground);
+  color: var(--ink);
+  font: 500 var(--fs-md)/1.4 var(--font);
+}
+
+.game-map[hidden] {
+  display: none;
+}
+
+.map-chart {
+  position: relative;
+  order: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map-chart canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.map-chart canvas:focus-visible {
+  outline: 3px solid var(--ground);
+  outline-offset: -5px;
+}
+
+.game-map button {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-map button:active {
+  translate: 0 2px;
+}
+
+/* ---------- On the chart: closer, further, me, and the way out ---------- */
+
+.map-tools {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.5rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.map-tools button,
+.map-shut {
+  min-width: 3rem;
+  height: 3rem;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.6rem), calc(100% - 0.36rem) 100%, 0 100%);
+}
+
+.map-tools :focus-visible,
+.map-shut:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -6px;
+}
+
+.map-tools button::before {
+  content: '';
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: auto;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.is-in {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2.8'><path d='M12 4v16M4 12h16'/></svg>");
+}
+
+.is-out {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2.8'><path d='M4 12h16'/></svg>");
+}
+
+/* The rider's own arrow. */
+.is-home {
+  --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l7.500 19L12 16.500 4.500 21z'/></svg>");
+}
+
+.map-shut {
+  position: absolute;
+  top: 1rem;
+  right: 4.5rem; /* beside the gear, where the sheet has its own way out */
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: max(44px, 2.75rem);
+  padding: 0 0.8rem 0 1rem;
+  font-weight: 600 !important;
+}
+
+/* ---------- The panel ---------- */
+
+.areas {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 1rem 1.25rem 0;
+  scrollbar-color: var(--quiet) transparent;
+}
+
+.areas > * {
+  flex: none;
+}
+
+.areas p,
+.areas h2,
+.areas h3 {
+  margin: 0;
+}
+
+.areas-title {
+  font: 400 2rem/1.25 var(--name);
+}
+
+.areas-search {
+  position: relative;
+  display: block;
+  margin-top: 0.35rem;
+  border-top: 3px solid var(--ink); /* the line everything here hangs from */
+}
+
+.areas-search input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 3rem;
+  padding: 0 2.5rem 0 2.2rem;
+  border: 0;
+  border-radius: 0;
+  background:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(195,178,185)' stroke-width='2.4' stroke-linecap='round'><circle cx='10.500' cy='10.500' r='6.500'/><path d='M15.500 15.500L21 21'/></svg>") 0.6rem center / 1.2rem no-repeat,
+    var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-lg);
+}
+
+.areas-search input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+.areas-search input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.areas-search kbd {
+  position: absolute;
+  right: 0.7rem;
+  top: 0.7rem;
+  pointer-events: none;
+}
+
+.areas-search input:focus + kbd,
+.is-touch .areas-search kbd,
+.is-touch .map-shut kbd {
+  display: none;
+}
+
+.areas-goal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: max(44px, 2.75rem);
+  padding-left: 0.7rem;
+  border-left: 4px solid var(--rhododendron);
+  margin-top: 0.6rem !important;
+  font-weight: 600;
+}
+
+.areas-goal[hidden] {
+  display: none;
+}
+
+.areas-clear {
+  min-height: max(44px, 2.75rem);
+  padding: 0 0.4rem;
+  background: none;
+  color: var(--quiet);
+}
+
+.areas-clear:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.areas-card {
+  padding: 0.7rem 0 0.4rem;
+}
+
+.areas-name {
+  font: 400 1.6rem/1.3 var(--name);
+}
+
+.areas-alt {
+  color: var(--quiet);
+}
+
+.areas-note {
+  margin-top: 0.4rem !important;
+}
+
+.areas-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  margin-top: 0.7rem;
+}
+
+.areas-go,
+.areas-way {
+  min-height: 3rem;
+  font-weight: 650 !important;
+}
+
+.areas-go.is-main {
+  flex: 1;
+  padding: 0 calc(var(--lean) + 0.7rem) 0 1rem;
+  text-align: left;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+}
+
+.areas-go.is-main:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -6px;
+}
+
+.areas-way {
+  padding: 0 0.3rem;
+  color: var(--ink);
+  background: linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 2px no-repeat;
+}
+
+.areas-way:hover {
+  background: linear-gradient(var(--ink), var(--ink)) 0 0 / 100% 3px no-repeat;
+}
+
+.areas-actions .areas-way::before {
+  content: '';
+  display: inline-block;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.45rem;
+  vertical-align: -0.15rem;
+  background: var(--rhododendron);
+  -webkit-mask: none;
+  mask: none;
+  clip-path: polygon(15% 0, 100% 24%, 26% 54%, 26% 100%, 15% 100%);
+}
+
+.areas-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1rem;
+  padding: 0.5rem 0 0.4rem;
+  border-top: 1px solid var(--line);
+}
+
+.areas-quick[hidden] {
+  display: none;
+}
+
+.areas-quick .areas-label {
+  width: 100%;
+  margin: 0;
+  color: var(--quiet);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.areas-quick .areas-chip {
+  min-height: max(44px, 2.75rem);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 var(--fs-md)/1.3 var(--font);
+}
+
+.areas-quick .areas-chip::before {
+  background: var(--lake);
+}
+
+.areas-quick .areas-chip:hover {
+  background: linear-gradient(var(--ink), var(--ink)) 0 0 / 100% 3px no-repeat;
+}
+
+.areas-none:not(:empty) {
+  padding: 0.8rem 0;
+  color: var(--quiet);
+}
+
+.areas-list,
+.areas-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.areas > .areas-list {
+  flex: 1 0 auto;
+  padding-bottom: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.areas canvas {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.areas-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: max(44px, 2.75rem);
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+
+.areas-item small {
+  margin-left: auto;
+  color: var(--quiet);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.areas-item:hover {
+  background: var(--surface);
+}
+
+.areas :is(.areas-item, .areas-chip, .areas-way, .areas-clear):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.areas-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.2rem, 1fr));
+  gap: 0.15rem 0.6rem;
+  color: var(--quiet);
+  font-size: var(--fs-sm);
+}
+
+.areas-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ---------- Narrow and tall: the chart above, the panel below, by the thumb ---------- */
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .game-map {
+    grid-template: minmax(0, 1fr) minmax(0, 46%) / minmax(0, 1fr);
+  }
+
+  .map-chart {
+    order: 0;
+  }
+
+  .map-tools {
+    bottom: 3.4rem; /* over the credit */
+  }
+
+  .areas-title {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .areas {
+    padding-top: 0;
+  }
+
+  .areas-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+
+  .areas-quick .areas-label {
+    display: none;
+  }
+
+  .areas-legend {
+    display: none; /* the picked place needs the room; most signs carry their names */
+  }
+
+  .game-radar {
+    bottom: 2.25rem;
+    width: 8rem;
+    height: 8rem;
+  }
+}
+
+/* A phone on its side. */
+@media (max-height: 480px) {
+  .areas-title {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .areas {
+    padding-top: 0.6rem;
+  }
+
+  .areas-legend {
+    display: none;
+  }
+
+  .map-tools {
+    grid-auto-flow: column;
+    bottom: 3.4rem; /* over the credit */
+  }
+
+  .game-radar {
+    width: 8rem;
+    height: 8rem;
+  }
+}
+
+.is-touch .areas :is(.areas-item, .areas-chip, .areas-clear) {
+  min-height: 48px;
+}

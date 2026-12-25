@@ -1,0 +1,49 @@
+{
+  "name": "pokhara",
+  "private": true,
+  "version": "1.0.0",
+  "description": "An open-world Pokhara, Nepal, in the browser",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run engine:build && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "budget": "node pipeline/budgets/landing-size.mjs && node pipeline/budgets/city-tiles.mjs",
+    "map:provinces": "node pipeline/landing-map/build-provinces.ts",
+    "map:features": "node pipeline/landing-map/build-features.ts",
+    "map:terrain": "node pipeline/landing-map/build-terrain.ts",
+    "map:cities": "node pipeline/landing-map/build-cities.ts",
+    "map:imagery": "node pipeline/landing-map/build-imagery.ts",
+    "map:places": "node pipeline/landing-map/build-places.ts",
+    "map:areas": "node pipeline/landing-map/build-areas.ts",
+    "brand:logo": "python3 pipeline/brand/build.py",
+    "engine:build": "cargo build --release --manifest-path engine/Cargo.toml -p saptara-game --target wasm32-unknown-unknown && wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir public/engine --out-name saptara engine/target/wasm32-unknown-unknown/release/saptara_game.wasm",
+    "engine:shaders": "vite build && node tests/perf/shaders.mjs",
+    "engine:test": "cargo test --manifest-path engine/Cargo.toml -p saptara-sim -p saptara-rides",
+    "server": "cargo run --release --manifest-path engine/Cargo.toml -p saptara-server --",
+    "build:web": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.6",
+    "@types/opentype.js": "1.3.10",
+    "@types/three": "0.187.0",
+    "geotiff": "3.0.5",
+    "nepali-geo-pro-max": "1.0.0",
+    "opentype.js": "2.0.0",
+    "sharp": "0.35.5",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}

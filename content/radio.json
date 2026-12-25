@@ -1,0 +1,65 @@
+{
+  "_about": "The car radio (docs/specs/shared-world.md S9): real Nepali stations, in the order R tunes them. We only link each station's own public stream, the one its own website plays; we host, copy or change nothing, and a station's programmes stay its own. A stream is listed only once it has played here: check them again with `node pipeline/radio/check-streams.mjs`. `_left_out` keeps stations whose own stream failed the last check; move one back into `stations` once it passes.",
+  "stations": [
+    {
+      "id": "annapurna",
+      "name": {
+        "en": "Radio Annapurna",
+        "ne": "रेडियो अन्नपूर्ण"
+      },
+      "city": "Pokhara",
+      "frequency": "93.4 MHz",
+      "homepage": "https://www.radioannapurna.com.np/",
+      "stream": "https://live.itech.host:8969/stream",
+      "note": "On air 05:00 to midnight, Nepal time; at night its stream answers 404 and the radio skips it"
+    },
+    {
+      "id": "kantipur",
+      "name": {
+        "en": "Radio Kantipur",
+        "ne": "रेडियो कान्तिपुर"
+      },
+      "city": "Kathmandu",
+      "frequency": "96.1 MHz",
+      "homepage": "https://radiokantipur.com/",
+      "stream": "https://radio-broadcast.ekantipur.com/stream"
+    },
+    {
+      "id": "ujyaalo",
+      "name": {
+        "en": "Ujyaalo 90 Network",
+        "ne": "उज्यालो ९० नेटवर्क"
+      },
+      "city": "Kathmandu",
+      "frequency": "90.0 MHz",
+      "homepage": "https://www.ujyaaloonline.com/live-radio",
+      "stream": "https://stream-286.surfernetwork.com/wtuvp08xq1duv"
+    }
+  ],
+  "_left_out": [
+    {
+      "id": "radio-nepal",
+      "name": {
+        "en": "Radio Nepal",
+        "ne": "रेडियो नेपाल"
+      },
+      "city": "Kathmandu",
+      "frequency": "100 MHz",
+      "homepage": "https://radionepal.gov.np/",
+      "stream": "https://stream1.radionepal.gov.np/live",
+      "why": "played here on 2026-11-27; since 2026-12-06 the stream's https certificate has expired, so browsers refuse it"
+    },
+    {
+      "id": "image",
+      "name": {
+        "en": "Image FM",
+        "ne": "इमेज एफएम"
+      },
+      "city": "Kathmandu",
+      "frequency": "97.9 MHz",
+      "homepage": "https://www.imagefm.com.np/",
+      "stream": "https://radio-np-stream.hamropatro.com/s/image-fm/master.m3u8",
+      "why": "played here on 2026-11-27 (HLS, only where the browser plays HLS); on 2026-12-10 the playlist its own website links answers 404"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "high": { "calls": 450, "triangles": 2600000, "downloadMB": 28, "gpuMB": 400, "wasmMB": 480, "pageMB": 180 },
+  "low": { "calls": 330, "triangles": 2200000, "downloadMB": 28, "gpuMB": 320, "wasmMB": 460, "pageMB": 180 }
+}

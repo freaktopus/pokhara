@@ -1,0 +1,11 @@
+[package]
+name = "saptara-rides"
+description = "The shapes and the paint of Saptara's vehicles, made at startup. A crate of its own so it can be compiled for speed."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+saptara-sim = { path = "../sim" }
+bevy = { version = "=0.20.1", default-features = false, features = ["std"] } # its maths only

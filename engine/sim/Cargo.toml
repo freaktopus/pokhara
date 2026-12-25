@@ -1,0 +1,7 @@
+[package]
+name = "saptara-sim"
+description = "Saptara's game logic: scooter physics, terrain heights, seeded randomness. No engine, no I/O."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false

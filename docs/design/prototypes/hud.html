@@ -1,0 +1,30 @@
+<meta charset=utf8><link rel=stylesheet href=pal.css><style>body{margin:0;overflow:hidden;font:500 14px/1.3 var(--ui);color:var(--ink)}#bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+/* the bearing line: names hang from it, as letters hang from their headline */
+.line{position:absolute;left:50%;top:30px;width:560px;margin-left:-280px;height:4px;background:var(--ink);clip-path:polygon(1px 0,calc(100% - 7px) 0,100% 4px,7px 4px,0 1px)}
+.s{position:absolute;inset:0}
+.h{position:absolute;top:34px;transform:translateX(-50%);text-align:center;white-space:nowrap}.h i{display:block;width:3px;height:9px;margin:0 auto 4px;background:var(--ink);clip-path:polygon(0 0,100% 0,100% 100%,0 80%)}.h b{font:400 21px/1.1 var(--d);display:block}.h.go i{background:var(--accent);height:17px;width:5px}
+.h small{font:600 14px var(--ui);margin-left:8px;color:var(--quiet)}.line{outline:0;filter:none}.under{position:absolute;left:50%;top:28px;width:566px;margin-left:-283px;height:8px;background:color-mix(in oklab,var(--ground) 88%,transparent);clip-path:polygon(1px 0,calc(100% - 9px) 0,100% 8px,9px 8px,0 2px)}
+.h span{display:block;background:color-mix(in oklab,var(--ground) 90%,transparent);padding:5px 17px 4px 19px;clip-path:polygon(2px 0,calc(100% - 13px) 0,100% 95%,calc(100% - 2px) 100%,13px 100%,0 5%)}.h i{margin-bottom:0}.h b{display:inline}
+canvas{position:absolute;left:26px;bottom:26px;width:204px;height:204px}
+.v{position:absolute;right:40px;bottom:26px;text-align:right;font:400 76px/.9 var(--d)}.v{-webkit-text-stroke:7px color-mix(in oklab,var(--ground) 80%,transparent);paint-order:stroke fill}.v small{-webkit-text-stroke:4px color-mix(in oklab,var(--ground) 80%,transparent);paint-order:stroke fill;font:600 14px var(--ui);margin-left:6px}
+.p[hidden]{display:none}.m{overflow:visible;position:absolute;left:30px;top:22px;width:38px;height:38px}
+.p{background:color-mix(in oklab,var(--ground) 90%,transparent);padding:9px 26px 9px 24px;clip-path:polygon(3px 0,calc(100% - 20px) 0,100% 95%,calc(100% - 3px) 100%,20px 100%,0 5%);position:absolute;left:50%;bottom:44px;transform:translateX(-50%);font-size:17px;display:flex;gap:10px;align-items:center}.p kbd{font:700 15px var(--ui);background:var(--ink);color:var(--ground);padding:4px 9px;clip-path:polygon(0 0,calc(100% - 4px) 0,100% 100%,4px 100%)}
+.w{position:absolute;right:40px;top:30px;display:flex;gap:9px;align-items:center;font-size:15px}.w i{width:11px;height:11px;background:var(--warn);transform:rotate(45deg)}
+</style><img id=bg><div class=s><svg class=m></svg><div class=under></div><div class=line></div><div id=hs></div><canvas width=408 height=408></canvas><div class=v></div><div class=p></div></div>
+<script type=module>const Q=new URLSearchParams(location.search),ne=Q.has('ne');document.body.className='p'+(Q.get('pal')||'b');const bg=document.querySelector('#bg');bg.src='ride.webp';
+const W=await(await fetch('word.json')).json();const m=document.querySelector('.m');m.setAttribute('viewBox','2 2 96 100');m.innerHTML=`<path fill="none" stroke="var(--ground)" stroke-opacity=".8" stroke-width="10" d="${W.seven}"/><path fill="var(--ground)" d="${W.eye}"/><path fill="var(--ink)" fill-rule="evenodd" d="${W.seven}"/><path fill="var(--accent)" d="${W.eye}"/>`;
+const de=x=>ne?String(x).replace(/\d/g,d=>'०१२३४५६७८९'[d]):x;
+// true bearings from where the frame was taken
+const at=[5580.1,8871.6],head=171,to=(lon,lat)=>{const x=(lon-83.9)*98100-at[0],z=(28.29-lat)*110850-at[1];return{b:(Math.atan2(x,-z)*180/Math.PI+360)%360,d:Math.hypot(x,z)}};
+for(const[lon,lat,en,n,go]of[[83.9447,28.2016,'Peace Pagoda','शान्ति स्तूप',1]]){const r=to(lon,lat),o=((r.b-head+540)%360-180)/75;put(o,`<i></i><span><b>${ne?n:en}</b><small>${de((r.d/1000).toFixed(1))} ${ne?'कि.मि.':'km'}</small></span>`,go)}
+put(((180-head+540)%360-180)/75,`<i></i><span><b>${ne?'द':'S'}</b></span>`);put(((90-head+540)%360-180)/75,'');put(((135-head+540)%360-180)/75,`<i></i>`);put(((225-head+540)%360-180)/75,`<i></i>`);
+function put(o,html,go){if(Math.abs(o)>1||!html)return;const e=document.createElement('div');e.className='h'+(go?' go':'');e.style.left=`calc(50% + ${o*272}px)`;e.innerHTML=html;document.querySelector('#hs').append(e)}
+document.querySelector('.v').innerHTML=`${de(55)}<small>${ne?'कि.मि./घण्टा':'km/h'}</small>`;
+document.querySelector('.p').hidden=!Q.has('prompt');document.querySelector('.p').innerHTML=Q.has('prompt')?`<kbd>F</kbd>${ne?'ओर्लनुहोस्':'Get off'}`:'';
+// radar: roads as pen lines, the lake as a shape, no frame; it dissolves at its edge
+const osm=await(await fetch('../../../public/landing/pokhara-osm.json')).json();const c=document.querySelector('canvas'),x=c.getContext('2d');const cs=getComputedStyle(document.body),V=n=>cs.getPropertyValue(n);
+const ox=(osm.centre[0]-83.9)*98100,oz=(28.29-osm.centre[1])*110850;x.translate(204,204);x.scale(.62,.62);x.rotate(-head*Math.PI/180);x.translate(-at[0],-at[1]);const P=(r,f)=>{x.beginPath();for(let k=f;k<r.length;k+=2)x.lineTo(r[k]+ox,r[k+1]+oz)};
+x.fillStyle=V('--ground');x.globalAlpha=.78;x.fillRect(at[0]-900,at[1]-900,1800,1800);x.globalAlpha=1;x.fillStyle='oklch(from '+V('--quiet')+' .50 .05 235)';for(const w of osm.water){P(w,0);x.fill()}
+x.lineCap=x.lineJoin='round';x.strokeStyle=V('--ink');for(const r of osm.roads){const k=r[0];x.globalAlpha=k<=2?.95:k<=4?.6:.32;x.lineWidth=k<=2?11:k<=4?6:3.5;P(r,1);x.stroke()}
+x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.globalCompositeOperation='destination-in';const g=x.createRadialGradient(204,204,120,204,204,203);g.addColorStop(0,'#000');g.addColorStop(1,'#0000');x.fillStyle=g;x.fillRect(0,0,408,408);x.globalCompositeOperation='source-over';
+x.fillStyle=V('--accent');x.beginPath();x.moveTo(204,182);x.lineTo(219,204);x.lineTo(204,226);x.lineTo(189,204);x.fill();x.beginPath();x.moveTo(204,168);x.lineTo(210,180);x.lineTo(198,180);x.fill();await bg.decode();window.ready=1;window.F=()=>{}</script>

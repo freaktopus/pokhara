@@ -1,0 +1,28 @@
+# The Saptara game engine (decision 0016): `sim` is plain Rust (tested natively), `game` is the Bevy app for WebAssembly.
+[workspace]
+resolver = "3"
+members = ["sim", "rides", "game", "server"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+version = "0.1.0"
+
+[profile.release]
+# Measured on an Iris Xe, High, 1280x720 (tests/perf/weight.mjs): against "z", 3 takes about a fifth off the processor's
+# work in a frame (riding 21.1 -> 16.8 ms, 47 -> 59 fps) and adds 2.2 MB to a download made once (4.8 -> 7.0 MB
+# compressed); "s" is half-way on both. Compiling takes 0.1 s in Chrome and 0.4 s in Firefox whichever it is.
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+# No `strip`: it drops the target_features section wasm-bindgen reads. Release builds carry no debug info anyway.
+
+[profile.release.package.saptara-server]
+opt-level = 3
+
+[profile.release.package.saptara-rides]
+opt-level = 3 # models every vehicle while the game loads: seconds at `z`
+
+[profile.dev.package."*"]
+opt-level = 2 # Bevy is unbearably slow unoptimised, even in debug builds

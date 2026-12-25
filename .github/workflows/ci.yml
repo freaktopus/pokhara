@@ -1,0 +1,45 @@
+name: CI
+
+# Paused by the maintainer: runs only when started by hand (Actions tab, "Run workflow").
+# To resume, restore the triggers:
+#   push:
+#     branches-ignore: [gh-pages]
+#   pull_request:
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Install wasm-bindgen-cli
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Download budget
+        run: npm run budget
+      - name: Browser checks and screenshots
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Attach screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: tests/screenshots/__output__/
+          if-no-files-found: ignore
