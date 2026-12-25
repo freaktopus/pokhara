@@ -30,7 +30,7 @@ export function saved(): SoundSettings {
   }
 }
 
-const SONG = 0.34, HILLS = 0.2, SHORE = 0.05; // their levels
+const SONG = 0.6, HILLS = 0.2, SHORE = 0.05; // their levels
 // Now and then one bird close by: which, how loud, and seconds to the next, from and to.
 const CALLS = ['bulbul-1', 'bulbul-2', 'cuckoo', 'myna'], CALL = 0.12, CALL_S = [11, 26];
 const CUES = ['madal-dhin', 'madal-taang', 'ghantee', 'wind'];
