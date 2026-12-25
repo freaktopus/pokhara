@@ -26,7 +26,7 @@ Every third-party data source and asset used in Saptara, with its license. Add a
 
 | Asset | Author | License | Used in |
 | --- | --- | --- | --- |
-| The film on the first page (`public/landing/pokhara.mp4`, `pokhara.webp`) | Pokhara contributors; recorded in the game itself | CC0 1.0 | The first page |
+| The film on the first page (`public/landing/pokhara-av1.mp4`, `pokhara-h264.mp4`, `pokhara.webp`) | Pokhara contributors; recorded in the game itself | CC0 1.0 | The first page |
 | The place games' surfaces (`public/games/slab-*`, `paving-*`): [gravel_concrete_03](https://polyhaven.com/a/gravel_concrete_03), [rock_tile_floor](https://polyhaven.com/a/rock_tile_floor); `board-*` is cut from the first by `pipeline/games/build-textures.ts` | Poly Haven contributors | CC0 1.0 | The place games |
 | The place games' light (`public/games/shade.hdr`): [sunny_vondelpark](https://polyhaven.com/a/sunny_vondelpark) | Poly Haven contributors | CC0 1.0 | The place games |
 | Bagh-chal's tiger and goat (`public/games/*.mesh`), sculpted by `pipeline/games/build-pieces.ts` | Saptara contributors | CC0 1.0 | Bagh-chal |

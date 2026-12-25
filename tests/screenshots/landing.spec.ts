@@ -91,7 +91,7 @@ test('one press on Play goes straight to Lakeside, free to move, and the ride co
 });
 
 test('without the film, Play still appears and can be pressed', async ({ page }) => {
-  await page.route(/\/landing\/pokhara\.(mp4|webp)$/, (route) => route.abort());
+  await page.route(/\/landing\/pokhara[\w-]*\.(mp4|webp)$/, (route) => route.abort());
   await page.goto('/?show');
   await expect(page.locator('.enter-play')).toBeEnabled({ timeout: 90_000 });
 });

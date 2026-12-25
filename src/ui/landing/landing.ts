@@ -56,7 +56,10 @@ export function startLanding(root: HTMLElement): void {
 
   root.innerHTML = `
     <main class="landing is-title">
-      <video class="opening" muted loop playsinline preload="none" poster="${import.meta.env.BASE_URL}landing/pokhara.webp" src="${import.meta.env.BASE_URL}landing/pokhara.mp4" aria-hidden="true"></video>
+      <video class="opening" muted loop playsinline preload="none" poster="${import.meta.env.BASE_URL}landing/pokhara.webp" aria-hidden="true">
+        <source src="${import.meta.env.BASE_URL}landing/pokhara-av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'>
+        <source src="${import.meta.env.BASE_URL}landing/pokhara-h264.mp4" type="video/mp4">
+      </video>
       <section class="stage" hidden>
         <canvas class="map3d" aria-hidden="true"></canvas>
         <div class="labels"></div>
@@ -165,6 +168,10 @@ export function startLanding(root: HTMLElement): void {
 
   // ---- The scene: the game itself, filmed. The browser plays it apart from the page's own thread, so it stays smooth while the ride is built.
   const film = $<HTMLVideoElement>('.opening');
+  film.addEventListener('error', () => {
+    film.replaceChildren(); // a decoder gave up: back to the first picture
+    film.load();
+  });
   const roll = (on: boolean) => {
     if (on && !thrifty && !still()) void film.play().catch(() => {}); // refused (a phone saving power): its first picture stands
     else film.pause();
