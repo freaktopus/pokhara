@@ -200,6 +200,13 @@ input {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 0;
+}
+
+@media (max-aspect-ratio: 3/2) {
+  .opening {
+    object-position: 50% 40%;
+  }
 }
 
 /* The film's edges a little darker, for the words over them. */
@@ -232,6 +239,7 @@ input {
 
 /* A word, and the headline it hangs from when you reach for it. */
 .choices > button,
+.repo,
 .settings-toggle,
 .meet,
 .credits-icon,
@@ -247,6 +255,7 @@ input {
 }
 
 .choices > button::before,
+.repo::before,
 .settings-toggle::before,
 .region-back::before,
 .enter-actions button::before {
@@ -262,6 +271,8 @@ input {
 }
 
 .choices > button:hover::before,
+.repo:hover::before,
+.repo:focus-visible::before,
 .choices > button:focus-visible::before,
 .settings-toggle:hover::before,
 .settings-toggle:focus-visible::before,
@@ -275,6 +286,32 @@ input {
 
 .settings {
   position: relative;
+}
+
+/* The game's code, from the first page only: the map needs the room. */
+.repo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.repo i {
+  width: 1.35rem;
+  height: 1.35rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.landing:not(.is-title) .repo {
+  display: none;
+}
+
+@media (max-width: 359px) {
+  .repo {
+    font-size: 0; /* just the mark; the word stays for screen readers */
+  }
 }
 
 /* The gear keeps this corner in the ride too (game.css). */
@@ -564,20 +601,10 @@ html:lang(ne) :is(.meet span, .where, .credits-icon span) {
   width: auto;
 }
 
-.is-title .logo-home {
-  pointer-events: none;
-}
-
+/* On the title the film says it; this one is for screen readers. */
 .is-title .logo {
-  top: 13%;
-  left: 50%;
-  translate: -50% 0;
-  filter: drop-shadow(0 2px 18px rgb(5 12 30 / 0.45));
-}
-
-.is-title .logo img {
-  width: min(66vw, 90vh);
-  height: auto;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
 /* ---------- Errors ---------- */
@@ -1278,6 +1305,10 @@ html:lang(ne) :is(.meet span, .where, .credits-icon span) {
   .is-title .meet {
     flex-basis: 100%;
     margin: 0;
+  }
+
+  .is-title .meet span {
+    width: fit-content;
   }
 
   .place-card {

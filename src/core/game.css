@@ -19,7 +19,7 @@
   padding: 1.5rem;
   text-align: center;
   color: var(--ink);
-  background: linear-gradient(var(--plate), var(--plate)), url('/landing/pokhara.webp') 52% 50% / cover;
+  background: linear-gradient(var(--plate), var(--plate)), url('/landing/film-lake.webp') 52% 50% / cover;
   font: 500 var(--fs-md)/1.5 var(--font);
 }
 

@@ -1,7 +1,5 @@
 /**
- * The landing page's sound: a bansuri (bamboo flute), phrase by phrase with rests between, over birds in the hills and
- * small waves on the shore, from the lake through the map. A madal answers clicks, wind carries the
- * flights, a ghantee rings when a city is ready (real recordings, credits in CREDITS.md).
+ * The landing page's sound: the song of the film (a street sarangi, then a village band), and small cues.
  *
  * Most browsers only start audio after a click or key press, so nothing is fetched or played until they allow it. The
  * settings (on/off, music and effects volume) are remembered.
@@ -30,18 +28,16 @@ export function saved(): SoundSettings {
   }
 }
 
-const SONG = 0.6, HILLS = 0.2, SHORE = 0.05; // their levels
-// Now and then one bird close by: which, how loud, and seconds to the next, from and to.
-const CALLS = ['bulbul-1', 'bulbul-2', 'cuckoo', 'myna'], CALL = 0.12, CALL_S = [11, 26];
+const SONG = 0.9; // as mastered for the film
 const CUES = ['madal-dhin', 'madal-taang', 'ghantee', 'wind'];
-export const LANDING_CLIPS = [...CUES, 'bansuri', 'hills', 'lake', ...CALLS];
+export const LANDING_CLIPS = [...CUES, 'pokhara-song'];
 
 export function createSound() {
   const rng = random(20261212);
   const settings = saved();
   let ctx: AudioContext | null = null;
   let master: GainNode, music: GainNode, effects: GainNode;
-  let wanted = false; // the song and the birds
+  let wanted = false; // the song
   let bed: { out: GainNode; stop: () => void } | null = null;
   let lastHover = 0;
   const cues = new Map<string, AudioBuffer | null>(); // the short ones, ready to play at once
@@ -81,36 +77,22 @@ export function createSound() {
     return s;
   }
 
-  /** The flute, the birds and the shore. */
+  /** The song, from its first note, over and over. */
   function makeBed() {
-    const c = ctx!, out = gain(0), playing: AudioScheduledSourceNode[] = [];
+    const c = ctx!, out = gain(0);
     out.connect(music);
-    let alive = true, timer = 0;
-    const loop = (name: string, level: number, from?: number) =>
-      void loadAudio(c, name).then((b) => {
-        if (!alive || !b) return;
-        const g = gain(level);
-        g.connect(out);
-        const src = playLoop(c, b, g, from ?? rng() * b.duration);
-        if (src) playing.push(src);
-      });
-    loop('hills', HILLS);
-    loop('lake', SHORE);
-    loop('bansuri', SONG, 0);
-    const call = () => {
-      timer = window.setTimeout(() => {
-        const name = CALLS[Math.floor(rng() * CALLS.length)];
-        if (c.state === 'running') void loadAudio(c, name).then((b) => alive && play(b, out, CALL * (0.6 + 0.4 * rng()), 1, rng() * 1.4 - 0.7));
-        call();
-      }, 1000 * (CALL_S[0] + rng() * (CALL_S[1] - CALL_S[0])));
-    };
-    call();
+    let alive = true, song: AudioBufferSourceNode | null = null;
+    void loadAudio(c, 'pokhara-song').then((b) => {
+      if (!alive || !b) return;
+      out.gain.setValueAtTime(0, now());
+      out.gain.linearRampToValueAtTime(SONG, now() + 0.6);
+      song = playLoop(c, b, out);
+    });
     return {
       out,
       stop() {
         alive = false;
-        clearTimeout(timer);
-        for (const s of playing) s.stop();
+        song?.stop();
         out.disconnect();
       },
     };
@@ -128,11 +110,7 @@ export function createSound() {
       old.out.gain.linearRampToValueAtTime(0, t + 2);
       window.setTimeout(() => old.stop(), 2200);
     }
-    bed = null;
-    if (!on) return;
-    bed = makeBed();
-    bed.out.gain.setValueAtTime(0, t);
-    bed.out.gain.linearRampToValueAtTime(1, t + 4);
+    bed = on ? makeBed() : null;
   }
 
   const ready = () => !!ctx && settings.on && ctx.state === 'running';

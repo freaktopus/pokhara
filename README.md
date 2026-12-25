@@ -4,7 +4,7 @@
 
 ### ▶ [Play it: play-pokhara.vercel.app](https://play-pokhara.vercel.app)
 
-[![Boats on Phewa Lake, filmed in the game](public/landing/pokhara.webp)](https://play-pokhara.vercel.app)
+[![POKHARA in gold over the Annapurna range at sunrise, filmed in the game](public/landing/film-title.webp)](https://play-pokhara.vercel.app)
 
 Ride, row, fly and walk through a real Pokhara, Nepal: its streets and 96,000 buildings from map and satellite data, Phewa Lake, and the Annapurna range behind. Nothing to install, no story to follow, nowhere you have to be.
 

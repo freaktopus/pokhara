@@ -26,7 +26,7 @@ Every third-party data source and asset used in Saptara, with its license. Add a
 
 | Asset | Author | License | Used in |
 | --- | --- | --- | --- |
-| The film on the first page (`public/landing/pokhara-av1.mp4`, `pokhara-h264.mp4`, `pokhara.webp`) | Pokhara contributors; recorded in the game itself | CC0 1.0 | The first page |
+| The film on the first page (`public/landing/film*`) | Pokhara contributors; recorded in the game itself | CC0 1.0 | The first page |
 | The place games' surfaces (`public/games/slab-*`, `paving-*`): [gravel_concrete_03](https://polyhaven.com/a/gravel_concrete_03), [rock_tile_floor](https://polyhaven.com/a/rock_tile_floor); `board-*` is cut from the first by `pipeline/games/build-textures.ts` | Poly Haven contributors | CC0 1.0 | The place games |
 | The place games' light (`public/games/shade.hdr`): [sunny_vondelpark](https://polyhaven.com/a/sunny_vondelpark) | Poly Haven contributors | CC0 1.0 | The place games |
 | Bagh-chal's tiger and goat (`public/games/*.mesh`), sculpted by `pipeline/games/build-pieces.ts` | Saptara contributors | CC0 1.0 | Bagh-chal |
@@ -183,7 +183,7 @@ All cuts are level-matched, faded and encoded as Ogg Opus. Source terms: [CC BY 
 | `public/audio/kite.ogg` | [Bike Flag.wav](https://freesound.org/s/78966/) by RoofDog | CC0 1.0 | a flag fluttering, rumble removed, looped with a blended seam; Opus |
 | `public/audio/reel.ogg` | [Fly Fishing Reel Running_5.wav](https://freesound.org/s/507099/) by paulprit | CC0 1.0 | a reel running, looped with a blended seam; Opus |
 | `public/audio/swish.ogg` | [Single Clean Light Sword Whoosh](https://freesound.org/s/394877/) by deleted_user_6479820 | CC0 1.0 | one swish; Opus |
-| `public/audio/bansuri.ogg` | [bansuri set 2](https://freesound.org/s/490810/), [tremolo set](https://freesound.org/s/490819/), [set 6](https://freesound.org/s/490817/) and [tremolo 2](https://freesound.org/s/490820/) by PhonosUPF | CC0 1.0 | four takes with rests between, evened out in level, softened above 4.5 kHz, with a little room; Opus |
+| `public/audio/pokhara-song.ogg` | The song of the game's film: [Sarangi.mp3 (played in the streets of Nepal)](https://freesound.org/s/556679/) by captainnoone, then a tune of our own on recorded notes from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL) by Versilian Studios, with this game's madal | CC0 1.0 | arranged and mixed for the film; Opus |
 
 ## Linked, not hosted
 

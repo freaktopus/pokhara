@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib';
 const FIRST_VIEW = 1024 * 1024; // spec R20
 const MAP = 2 * 1024 * 1024;
 const PER_CITY = 1024 * 1024;
+const SONG_MAX = 1536 * 1024;
 const PLACE = 5 * 1024 * 1024;
 const GAME = 20 * 1024 * 1024; // README: download before first playable
 const dist = new URL('../../dist/', import.meta.url).pathname;
@@ -24,9 +25,10 @@ const files = readdirSync(dist, { recursive: true, withFileTypes: true })
   .map((f) => relative(dist, join(f.parentPath, f.name)));
 // No audio before a gesture. Charge the entire library, including landing cues and on-demand speech, to each game,
 // the people (their meshes and atlas) and the surfaces' textures, fetched with the engine.
-const gameplay = (path) => /^(engine|audio|voices|people|textures)\//.test(path) || /(^|\/)game-[\w-]+\.(js|css)$/.test(path);
+const SONG = 'audio/pokhara-song.ogg'; // the first page's own, never the ride's
+const gameplay = (path) => path !== SONG && /^(engine|audio|voices|people|textures)\//.test(path) || /(^|\/)game-[\w-]+\.(js|css)$/.test(path);
 const game = files.filter(gameplay);
-const code = files.filter((path) => !path.startsWith('landing/') && !path.startsWith('games/') && !gameplay(path))
+const code = files.filter((path) => !path.startsWith('landing/') && !path.startsWith('games/') && path !== SONG && !gameplay(path))
   // Fonts: browsers fetch only the WOFF2 subsets their text needs; the page's text is Latin (Nepali uses system fonts).
   .filter((path) => !/\.woff$/.test(path) && !/-(latin-ext|vietnamese)-[\w-]+\.woff2$/.test(path));
 const country = manifest.country;
@@ -37,7 +39,7 @@ for (const file of eager) {
   for (const [, name] of readFileSync(join(dist, file), 'utf8').matchAll(/(?:from|import)\s*["']\.\/([\w.-]+\.js)["']/g)) eager.add(`assets/${name}`);
 }
 const face = code.filter((path) => /yatra-one/.test(path));
-const firstView = [...new Set([...eager, ...face, 'landing/pokhara.webp', 'brand/pokhara-logo.svg'])];
+const firstView = [...new Set([...eager, ...face, 'landing/film-dawn.webp', 'brand/pokhara-logo.svg'])];
 // The satellite tiles the map loads before the map shows: the coarse levels (see tiles.ts preload).
 const index = JSON.parse(readFileSync(join(dist, 'landing/tiles.json'), 'utf8'));
 const firstTiles = [0, 1, 2].flatMap((l) => index.levels[l].map((t) => `landing/tiles/${l}/${t}.webp`));
@@ -52,6 +54,7 @@ const check = (name, files, budget) => {
   if (total > budget) failed = true;
 };
 check('First view', firstView, FIRST_VIEW);
+check('The song, after the first click', [SONG], SONG_MAX);
 check('The map of Nepal', map, MAP);
 // A city view adds its sharper terrain; its imagery tiles stream in like the rest.
 for (const [id, c] of Object.entries(manifest.cities)) check(`City: ${id}`, [`landing/${c.height}`], PER_CITY);

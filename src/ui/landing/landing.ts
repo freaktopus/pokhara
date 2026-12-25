@@ -53,12 +53,14 @@ export function startLanding(root: HTMLElement): void {
   const lang: Lang = 'en'; // every button is in English
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const still = () => motion.matches || TESTED;
+  const upright = matchMedia('(max-aspect-ratio: 3/2)'); // phones and tablets have their own cut of the film, where the letters fit
+  const film = (file: string) => `${import.meta.env.BASE_URL}landing/film${upright.matches ? '-tall' : ''}-${file}`;
 
   root.innerHTML = `
     <main class="landing is-title">
-      <video class="opening" muted loop playsinline preload="none" poster="${import.meta.env.BASE_URL}landing/pokhara.webp" aria-hidden="true">
-        <source src="${import.meta.env.BASE_URL}landing/pokhara-av1.mp4" type='video/mp4; codecs="av01.0.08M.10"'>
-        <source src="${import.meta.env.BASE_URL}landing/pokhara-h264.mp4" type="video/mp4">
+      <video class="opening" muted loop playsinline preload="none" poster="${film(still() ? 'title.webp' : 'dawn.webp')}" aria-hidden="true">
+        <source src="${film('av1.mp4')}" type='video/mp4; codecs="av01.0.08M.10"'>
+        <source src="${film('h264.mp4')}" type="video/mp4">
       </video>
       <section class="stage" hidden>
         <canvas class="map3d" aria-hidden="true"></canvas>
@@ -67,6 +69,7 @@ export function startLanding(root: HTMLElement): void {
       <h1 class="logo"><button type="button" class="logo-home"><img alt="" /></button></h1>
       <div class="choices">
         <button class="to-map" type="button"></button>
+        <a class="repo" href="https://github.com/freaktopus/pokhara" target="_blank" rel="noopener"><i></i>GitHub</a>
         <div class="settings">
           <button class="settings-toggle" type="button" aria-expanded="false" aria-controls="settings-panel"><i></i><span></span></button>
           <div class="settings-panel gloss" id="settings-panel" role="group" hidden>
@@ -167,14 +170,24 @@ export function startLanding(root: HTMLElement): void {
   });
 
   // ---- The scene: the game itself, filmed. The browser plays it apart from the page's own thread, so it stays smooth while the ride is built.
-  const film = $<HTMLVideoElement>('.opening');
-  film.addEventListener('error', () => {
-    film.replaceChildren(); // a decoder gave up: back to the first picture
-    film.load();
+  // POKHARA rises gold from behind the range as it opens; the other scenes have no letters over them.
+  const reel = $<HTMLVideoElement>('.opening');
+  let rolling = false;
+  const rest = () => {
+    rolling = false;
+    reel.poster = film('title.webp');
+  };
+  reel.addEventListener('error', () => {
+    reel.replaceChildren(); // a decoder gave up: the title's picture
+    reel.load();
+    rest();
   });
+  reel.querySelector('source:last-of-type')!.addEventListener('error', rest); // no film to be had: only its last source says so
   const roll = (on: boolean) => {
-    if (on && !thrifty && !still()) void film.play().catch(() => {}); // refused (a phone saving power): its first picture stands
-    else film.pause();
+    if (!on) return reel.pause();
+    if (thrifty || still()) return rest();
+    rolling = true;
+    reel.play().catch((e: Error) => e.name === 'NotAllowedError' && rest()); // a phone saving power
   };
 
   // ---- The ride's download, which is the sunrise
@@ -182,6 +195,13 @@ export function startLanding(root: HTMLElement): void {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   const thrifty = TESTED || !!connection?.saveData; // someone counting their data downloads the ride only when they press Play
   roll(true);
+  upright.addEventListener('change', () => { // a phone turned: the other cut
+    const sources = reel.querySelectorAll('source');
+    if (sources.length) [sources[0].src, sources[1].src] = [film('av1.mp4'), film('h264.mp4')];
+    reel.poster = film(rolling ? 'dawn.webp' : 'title.webp');
+    reel.load();
+    roll(mode === 'title');
+  });
   let game: Promise<Game> | null = null;
   const share = new Map<string, number>();
   let held = false; // Play was pressed before everything had arrived
