@@ -369,7 +369,7 @@ fn take_mail(
     mut leaves: ResMut<Assets<textures::Leaves>>,
     mut facades: ResMut<Assets<textures::Facade>>,
     mut far_walls: ResMut<Assets<textures::FarWalls>>,
-    mut grounds: ResMut<Assets<textures::Ground>>,
+    (mut grounds, mut peaks): (ResMut<Assets<textures::Ground>>, ResMut<Assets<textures::Peaks>>),
     (old, mut left): (Query<Entity, With<world::Terrain>>, ResMut<wrecks::Left>),
     mut time: ResMut<Time<Virtual>>,
     mut winit: ResMut<WinitSettings>,
@@ -396,7 +396,7 @@ fn take_mail(
                 }
                 None => commands.remove_resource::<vehicles::Skyline>(),
             }
-            let streets = city::spawn(&mut commands, &mut meshes, &mut materials, &mut leaves, &mut facades, &mut far_walls, &mut grounds, &mut images, &mut ground, scene, Vec2::new(x, z), mail.airports.as_ref().map_or(&[], |a| a.0.as_slice()));
+            let streets = city::spawn(&mut commands, &mut meshes, &mut materials, &mut leaves, &mut facades, &mut far_walls, &mut grounds, &mut peaks, &mut images, &mut ground, scene, Vec2::new(x, z), mail.airports.as_ref().map_or(&[], |a| a.0.as_slice()));
             commands.insert_resource(streets);
         } else {
             commands.insert_resource(sky::Bake::default());

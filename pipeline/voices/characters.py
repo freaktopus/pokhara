@@ -52,12 +52,15 @@ def person(voice: dict, out: Path, name: str, register) -> None:
     text = json.loads((EKA / "voices" / SAMPLE / "meta.json").read_text(encoding="utf-8"))["reference_text"]
     x, sr = sf.read(EKA / "voices" / SAMPLE / f"{SAMPLE}.wav", dtype="float64", always_2d=True)
     x = x.mean(axis=1)
+    out.mkdir(parents=True, exist_ok=True)
+    if voice["pitch"] == voice["size"] == voice["length"] == 1:  # the sample voice itself, untouched
+        sf.write(out / f"{name}.wav", x, sr)
+        return register(EKA / "onnx-v9", out / f"{name}.wav", text, out, name)
     f0, t = pyworld.harvest(x, sr, f0_floor=90, f0_ceil=450)
     shape, breath = pyworld.cheaptrick(x, f0, t, sr), pyworld.d4c(x, f0, t, sr)
     bins = np.arange(shape.shape[1])
     resize = lambda a: np.exp(np.stack([np.interp(bins / voice["size"], bins, np.log(row + 1e-16)) for row in a]))
     y = pyworld.synthesize(f0 * voice["pitch"], resize(shape), np.clip(resize(breath), 0, 1), sr, 5 * voice["length"])
-    out.mkdir(parents=True, exist_ok=True)
     sf.write(out / f"{name}.wav", y / np.abs(y).max() * 0.8, sr)
     register(EKA / "onnx-v9", out / f"{name}.wav", text, out, name)
 
@@ -120,12 +123,13 @@ def main() -> int:
     voice = cast[args.who]
     lines = sorted((l for l in spoken if l["who"] == args.who), key=lambda l: (l["tag"].startswith(RARE), "when" in l))
     judge = Judge()
+    full = args.who == "host"  # the voice heard most, alone and up close: all of Eka's 44.1 kHz, and a finer MP3
 
     def speak(runtime, text: str, name: str, seed: int) -> np.ndarray:
         # "…" is a beat of silence: Eka pauses at a comma.
         said = re.sub(r"…\s*", ", ", text).strip(" ,")
         audio, _ = runtime.synthesize(text=said, voice=name, max_new_tokens=220, temperature=0.8, top_p=0.95, top_k=50, seed=seed)
-        return resample_poly(audio, 1, 2).astype(np.float32)
+        return audio.astype(np.float32) if full else resample_poly(audio, 1, 2).astype(np.float32)
 
     def load() -> object:
         return ArkTtsRuntime(EKA / "onnx-v9", args.voices, precision="int8", codec_precision="fp16", threads=args.threads)
@@ -140,20 +144,21 @@ def main() -> int:
             if len(text) < 65 and "when" not in line:
                 text = f"{text} {line['ne']}".strip()
         for seed in range(args.takes):
-            a = speak(runtime, text, f"{args.who}-raw", seed)
+            take = speak(runtime, text, f"{args.who}-raw", seed)
+            a = resample_poly(take, 1, 2).astype(np.float32) if full else take
             low, other, _ = judge.words(a, text)
             clean, like, off = judge.clean(a), float(judge.who(a) @ raw), np.log2(pitch(a, RATE) / high)
             score = clean / 2 + like - 3 * low - other - abs(off)
             print(f"{args.who} voice\tseed {seed}\t{low:.2f}\t{other:.2f}\tclean {clean:.2f}\tlike {like:.2f}\t{pitch(a, RATE):.0f} Hz\t{score:.2f}", flush=True)
             if score > best[0]:
-                best = (score, a, text)
+                best = (score, take, text)
             if score > 1.5:
                 break
-        sf.write(args.voices / f"{args.who}.wav", best[1] / np.abs(best[1]).max() * 0.7, RATE)
+        sf.write(args.voices / f"{args.who}.wav", best[1] / np.abs(best[1]).max() * 0.7, 2 * RATE if full else RATE)
         register(EKA / "onnx-v9", args.voices / f"{args.who}.wav", re.sub(r"…\s*", ", ", text), args.voices, args.who)
     runtime = load()
     x, rate = sf.read(args.voices / f"{args.who}.wav", dtype="float32")
-    own, home = judge.who(x), pitch(x, rate)
+    own, home = judge.who(resample_poly(x, RATE, rate) if rate != RATE else x), pitch(x, rate)
     only = set(filter(None, args.only.split(",")))
     for line in lines:
         if only and line["id"] not in only:
@@ -163,7 +168,7 @@ def main() -> int:
             audio = speak(runtime, line["ne"], args.who, seed)
             if len(audio) < 6500:
                 continue
-            encode(tidy(audio), path)
+            encode(tidy(audio, 2 * RATE), path, 2 * RATE, 96) if full else encode(tidy(audio), path)
             back = decode(path)  # judged as the browser will play it, after the MP3
             low, high, heard = judge.words(back, line["ne"])
             clean, like = judge.clean(back), float(judge.who(back) @ own)

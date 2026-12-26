@@ -18,6 +18,7 @@
     "map:provinces": "node pipeline/landing-map/build-provinces.ts",
     "map:features": "node pipeline/landing-map/build-features.ts",
     "map:terrain": "node pipeline/landing-map/build-terrain.ts",
+    "map:range": "node pipeline/landing-map/build-range.ts",
     "map:cities": "node pipeline/landing-map/build-cities.ts",
     "map:imagery": "node pipeline/landing-map/build-imagery.ts",
     "map:places": "node pipeline/landing-map/build-places.ts",

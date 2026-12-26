@@ -219,8 +219,8 @@ pub fn paddler(b: &Boat) -> (Pose, [f32; 3], [f32; 3]) {
     }
     let ease = at * at * (3.0 - 2.0 * at);
     let mix = |a: f32, c: f32| a + (c - a) * ease;
-    let bottom = [mix(0.85, -0.25) + 0.7 * lift, 0.5 + 0.15 * lift, 0.0, mix(0.25, 0.55) + 0.3 * lift, 0.0];
-    let top = [mix(1.55, 0.95) - 0.2 * lift, 0.2, 0.55, mix(1.1, 1.5), 0.0];
+    let bottom = [mix(0.7, -0.25) + 0.7 * lift, 0.46 + 0.15 * lift, 0.0, mix(0.1, 0.55) + 0.3 * lift, 0.0];
+    let top = [mix(1.36, 0.95) - 0.2 * lift, 0.22, 0.52, mix(1.05, 1.5), 0.0]; // before the chest, never the face
     let side = b.side.signum();
     let mut pose = Pose { hips: SEATED, bow: mix(0.28, 0.02), lean: side * (0.06 - 0.1 * lift), turn: side * mix(0.32, -0.12), legs: [[1.8, 1.75]; 2], arms: [top, top], ..Pose::default() };
     pose.arms[(side > 0.0) as usize] = bottom;

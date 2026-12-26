@@ -15,6 +15,8 @@ use crate::textures::{Leaf, Skin, look};
 pub const STEP: f32 = 7.0;
 /// Of those, the ones in every `SPARE`th row and column also show from afar, each standing for its neighbours.
 pub const SPARE: i32 = 5;
+/// And in the woods round the lake, which the story looks at from its shores and boats, those in every `WOOD`th.
+pub const WOOD: i32 = 2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -66,7 +68,7 @@ impl Cover {
                 let at = ((i / w * 2) * pw + i % w * 2) * 4;
                 let [r, g, b] = [0, 1, 2].map(|k| linear[rgba[at + k] as usize]);
                 let green = ((g - r) * 14.0).clamp(0.0, 1.0);
-                let light = ((r * 0.3 + g * 0.55 + b * 0.15 - 0.06) / 0.04).clamp(0.0, 1.0);
+                let light = ((r * 0.3 + g * 0.55 + b * 0.15 - 0.065) / 0.05).clamp(0.0, 1.0);
                 [green * (1.0 - light * light * (3.0 - 2.0 * light)), green].map(|v| (v * 255.0) as u8)
             })
             .collect();
@@ -119,7 +121,7 @@ pub fn at(ground: &Heightfield, cover: Option<&Cover>, gx: i32, gz: i32, floor: 
     // Pines keep together on the drier upper slopes; the rest of the woods is broadleaf.
     let pines = noise(p.x / 260.0, p.y / 260.0, 4096, 67) + ((foot.y - floor) / 900.0).min(0.3);
     let kind = if hill {
-        if pines > 0.72 && roll < 0.85 { Kind::Pine } else if roll < 0.6 { Kind::Shade } else if roll < 0.9 { Kind::Dense } else { Kind::Bamboo }
+        if pines > 0.9 && roll < 0.85 { Kind::Pine } else if roll < 0.6 { Kind::Shade } else if roll < 0.9 { Kind::Dense } else { Kind::Bamboo }
     } else if street {
         if roll < 0.45 { Kind::Shade } else if roll < 0.62 { Kind::Silky } else if roll < 0.8 { Kind::Mast } else { Kind::Dense }
     } else if roll < 0.32 {
@@ -155,6 +157,8 @@ pub enum Lod {
     Mid,
     /// A far block's trees, spread out and larger: hidden where street tiles are built.
     Far,
+    /// The same where they stand close (`WOOD`), at nearly their own size.
+    Wood,
 }
 
 impl Tree {
@@ -183,8 +187,12 @@ impl Tree {
             Kind::Silky | Kind::Mast => Leaf::Tall,
             Kind::Pine => Leaf::PineTree,
         };
-        let h = if lod == Lod::Far { self.h * 1.5 } else { self.h };
-        let stands = if lod == Lod::Far { 4.0 } else { 3.0 };
+        let h = self.h * match lod {
+            Lod::Mid => 1.0,
+            Lod::Far => 1.5,
+            Lod::Wood => 1.25,
+        };
+        let stands = if lod == Lod::Mid { 3.0 } else { 4.0 };
         turning(leaves, leaf, self.foot - Vec3::Y * 0.2, Vec3::Y, stands, (h / 40.0).min(1.0), self.tint(0.92));
     }
 

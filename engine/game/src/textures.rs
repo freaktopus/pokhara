@@ -41,13 +41,22 @@ fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 
 /// An RGBA8 image with a box-filtered mip chain (down to the first odd side). `keep_cover` raises alpha in the
 /// smaller mips so alpha-tested leaves don't thin out and vanish with distance.
-fn image(w: u32, h: u32, srgb: bool, keep_cover: bool, mut level: Vec<[f32; 4]>) -> Image {
+fn image(w: u32, h: u32, srgb: bool, keep_cover: bool, level: Vec<[f32; 4]>) -> Image {
+    mipped(w, h, if srgb { TextureFormat::Rgba8UnormSrgb } else { TextureFormat::Rgba8Unorm }, keep_cover, level)
+}
+
+/// The same in one of the RGBA8 formats, or in half floats for what 256 steps are too coarse for.
+fn mipped(w: u32, h: u32, format: TextureFormat, keep_cover: bool, mut level: Vec<[f32; 4]>) -> Image {
     let (mut data, mut w, mut h, mut mips) = (Vec::new(), w, h, 0);
     loop {
         let boost = if keep_cover { 1.0 + 0.4 * mips as f32 } else { 1.0 };
         for p in &level {
             let p = [p[0], p[1], p[2], p[3] * boost];
-            data.extend(p.iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8));
+            if format == TextureFormat::Rgba16Float {
+                data.extend(p.iter().flat_map(|c| crate::sky::half(*c).to_le_bytes()));
+            } else {
+                data.extend(p.iter().map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8));
+            }
         }
         mips += 1;
         if w % 2 == 1 || h % 2 == 1 {
@@ -84,7 +93,7 @@ fn image(w: u32, h: u32, srgb: bool, keep_cover: bool, mut level: Vec<[f32; 4]>)
     };
     img.texture_descriptor.size = Extent3d { width: w << (mips - 1), height: h << (mips - 1), depth_or_array_layers: 1 };
     img.texture_descriptor.mip_level_count = mips;
-    img.texture_descriptor.format = if srgb { TextureFormat::Rgba8UnormSrgb } else { TextureFormat::Rgba8Unorm };
+    img.texture_descriptor.format = format;
     img.texture_descriptor.dimension = TextureDimension::D2;
     img
 }
@@ -444,7 +453,7 @@ static PICTURES: Mutex<Vec<Picture>> = Mutex::new(Vec::new());
 
 /// A picture for the next city, RGBA8 rows from the top: "surfaces" and "relief" (`SKINS` square layers stacked top
 /// to bottom: colour, and the normal's x and y with roughness), "foliage" (the leaf atlas) and "shops" (a row a shop, as
-/// wide as the signs: back wall, side wall, the goods at the opening over clear). Call before
+/// wide as the signs: back wall, side wall, the goods at the opening over clear) and "range" (`peaks`). Call before
 /// `load_scene`; a city without them is plainer.
 #[wasm_bindgen]
 pub fn load_picture(name: &str, rgba: Vec<u8>, width: u32, height: u32) {
@@ -630,6 +639,39 @@ impl MaterialExtension for Soil {
 
 pub type Ground = ExtendedMaterial<StandardMaterial, Soil>;
 
+/// The mountains round the city (peaks.wesl).
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub struct Range {
+    /// The picture's north-west corner and size in the ground's metres.
+    #[uniform(100)]
+    area: Vec4,
+    #[texture(101)]
+    #[sampler(102)]
+    peaks: Handle<Image>,
+}
+
+const RANGE: Handle<bevy::shader::Shader> = uuid_handle!("a1c75e20-3b8d-4f6a-9e47-6d0b52f8c913");
+
+impl MaterialExtension for Range {
+    fn fragment_shader() -> ShaderRef {
+        RANGE.into()
+    }
+}
+
+pub type Peaks = ExtendedMaterial<StandardMaterial, Range>;
+
+/// The mountains' look: the page's picture "range" of the peaks, its three planes woven into one, which covers the part
+/// of a wide grid `size` metres large and at `corner` that build-range.ts gives as `PEAKS` within its `WIDE`.
+pub fn peaks(images: &mut Assets<Image>, corner: Vec2, size: Vec2) -> Peaks {
+    let base = StandardMaterial { perceptual_roughness: 0.95, reflectance: 0.08, ..default() };
+    let (data, w, h) = picture("range").unwrap_or((vec![128; 4], 1, 1));
+    let (from, share) = if w > 1 { (Vec2::new(0.1 / 0.9, 0.09 / 0.75), Vec2::new(0.75 / 0.9, 0.36 / 0.75)) } else { (Vec2::splat(-9.0), Vec2::ONE) };
+    let mut map = mipmapped(data, w, h);
+    map.texture_descriptor.format = TextureFormat::Rgba8Unorm;
+    let area = (corner + from * size).extend(share.x * size.x).extend(share.y * size.y);
+    Peaks { base, extension: Range { area, peaks: images.add(map) } }
+}
+
 /// Where leaves stand and how they move (leaf_place.wesl).
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
 pub struct Plant {
@@ -675,10 +717,11 @@ pub fn plugin(app: &mut App) {
     let mut shaders = app.world_mut().resource_mut::<Assets<bevy::shader::Shader>>();
     let _ = shaders.insert(STREET.id(), bevy::shader::Shader::from_wesl(include_str!("street.wesl"), "embedded://saptara_game/street.wesl"));
     let _ = shaders.insert(GROUND.id(), bevy::shader::Shader::from_wesl(include_str!("ground.wesl"), "embedded://saptara_game/ground.wesl"));
+    let _ = shaders.insert(RANGE.id(), bevy::shader::Shader::from_wesl(include_str!("peaks.wesl"), "embedded://saptara_game/peaks.wesl"));
     let _ = shaders.insert(FACADE.id(), bevy::shader::Shader::from_wesl(include_str!("facade.wesl"), "embedded://saptara_game/facade.wesl"));
     let _ = shaders.insert(LEAF.id(), bevy::shader::Shader::from_wesl(concat!(include_str!("leaf.wesl"), include_str!("leaf_place.wesl")), "embedded://saptara_game/leaf.wesl"));
     let _ = shaders.insert(LEAF_SHADOW.id(), bevy::shader::Shader::from_wesl(concat!(include_str!("leaf_shadow.wesl"), include_str!("leaf_place.wesl")), "embedded://saptara_game/leaf_shadow.wesl"));
-    app.add_plugins((MaterialPlugin::<Facade>::default(), MaterialPlugin::<Ground>::default(), MaterialPlugin::<Leaves>::default(), MaterialPlugin::<FarWalls>::default()));
+    app.add_plugins((MaterialPlugin::<Facade>::default(), MaterialPlugin::<Ground>::default(), MaterialPlugin::<Leaves>::default(), MaterialPlugin::<Peaks>::default(), MaterialPlugin::<FarWalls>::default()));
 }
 
 /// Walls far off: one storey of one framed bay, repeating across a whole house drawn as a box, so distant houses
@@ -775,7 +818,8 @@ pub fn water(images: &mut Assets<Image>) -> StandardMaterial {
         let n = Vec3::new(-dx * 0.0034, -dy * 0.0032, 1.0).normalize();
         px([n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5], 0.0)
     });
-    let map = image(SIZE, SIZE, false, false, normals.iter().map(|p| [p.c[0], p.c[1], p.c[2], 1.0]).collect());
+    // Ripples this gentle are a few steps of a byte: from the air they showed as stripes that crawled.
+    let map = mipped(SIZE, SIZE, TextureFormat::Rgba16Float, false, normals.iter().map(|p| [p.c[0], p.c[1], p.c[2], 1.0]).collect());
     StandardMaterial {
         base_color: Color::srgb(0.085, 0.15, 0.13),
         perceptual_roughness: 0.105,

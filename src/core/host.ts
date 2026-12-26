@@ -70,14 +70,12 @@ export function createGuide() {
 /** `duck` hears when the host starts and stops, to turn the music down meanwhile. */
 export function createHost(duck: (on: boolean) => void = () => {}) {
   const rng = random(20261226);
-  const el = document.createElement('p'), words = document.createElement('span'), meaning = document.createElement('span'), by = document.createElement('small');
+  const el = document.createElement('p'), words = document.createElement('span'), meaning = document.createElement('span');
   el.className = 'host gloss';
   el.hidden = true;
   words.lang = 'ne';
   meaning.lang = 'en';
-  by.lang = 'en';
-  by.textContent = 'Voice by Ampixa';
-  el.append(words, meaning, by);
+  el.append(words, meaning);
   const guide = createGuide();
   const scene: Scene = { vehicle: 0, swimming: false, night: false, rain: false };
   const buffers = new Map<string, Promise<AudioBuffer | null>>();

@@ -20,6 +20,6 @@ export const CREDITS: readonly Credit[] = [
     url: 'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',
   },
   { what: { en: 'Colours of the land', ne: 'जमिनको रङ' }, who: '© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Colours adjusted.', licence: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
-  { what: { en: 'Voices of the street (AI-generated speech)', ne: 'सडकका आवाज (AI ले बनाएको)' }, who: 'Ampixa Nepali TTS; characters altered from a sample of OpenSLR 43, Google.', licence: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+  { what: { en: 'Voice by Ampixa: the host and the street (AI-generated speech)', ne: 'आवाज: Ampixa, स्वागत गर्ने र सडकका मानिस (AI ले बनाएको)' }, who: 'Ampixa Nepali TTS; characters altered from a sample of OpenSLR 43, Google.', licence: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
   { what: { en: 'People, sounds, surfaces, plants and letters', ne: 'मानिस, ध्वनि, सतह, बिरुवा र अक्षर' }, who: 'Everyone whose work is in here, with each licence:', licence: 'CREDITS.md', url: 'https://github.com/freaktopus/pokhara/blob/main/CREDITS.md' },
 ];

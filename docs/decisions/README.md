@@ -29,5 +29,6 @@ One short note per architecture decision, numbered in order. They explain *why* 
 | [0024](0024-guided-journey.md) | A guided journey through Nepal, steered by the player's choices | Superseded by 0025 |
 | [0025](0025-open-world-no-longer-developed.md) | Pokhara is an open world, open source and no longer developed | Accepted |
 | [0026](0026-free-hands.md) | Look anywhere, take any vehicle, and they crash | Accepted |
+| [0027](0027-boats-on-the-water.md) | Boats that sit in the water, and the snow range from finer heights | Accepted |
 
 To add one, copy [0000-template.md](0000-template.md) to the next number.

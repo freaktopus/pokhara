@@ -89,6 +89,8 @@ const SOFT_CITY: f32 = 1_500.0;
 /// Far roads sample the ground this often: farther apart than near roads, which they lie just under.
 const FAR_STEP: f32 = 24.0;
 const BAY: f32 = 3.2;
+/// How far round the lake its woods are drawn tree by tree from afar.
+const LAKESIDE: f32 = 600.0;
 /// A shop's storey is taller than the floors above it.
 const SHOP_STOREY: f32 = 3.4;
 
@@ -694,11 +696,26 @@ impl Data {
         let step = trees::STEP * trees::SPARE as f32;
         let lo = Vec2::new(key.0 as f32, key.1 as f32) * BLOCK;
         let (from, to) = ((lo / step).ceil().as_ivec2(), ((lo + BLOCK) / step).ceil().as_ivec2());
+        let (near, far) = (self.lake_lo - LAKESIDE, self.lake_hi + LAKESIDE);
+        let closed = |gx: i32, gz: i32| {
+            let p = Vec2::new(gx as f32, gz as f32) * trees::STEP;
+            p.cmpge(near).all() && p.cmple(far).all() && self.cover.as_ref().is_some_and(|c| c.at(p).wood > 0.6)
+        };
         for (x, z) in (from.x..to.x).flat_map(|x| (from.y..to.y).map(move |z| (x, z))) {
             // Any one of the block's trees, so no rows show from the air.
             let [i, j] = [141, 142].map(|salt| (hash(x, z, salt) * trees::SPARE as f32) as i32);
-            if let Some(tree) = self.tree(x * trees::SPARE + i, z * trees::SPARE + j) {
+            let (gx, gz) = (x * trees::SPARE + i, z * trees::SPARE + j);
+            if !closed(gx, gz) && let Some(tree) = self.tree(gx, gz) {
                 tree.picture(leaves, Lod::Far);
+            }
+        }
+        let step = trees::STEP * trees::WOOD as f32;
+        let (from, to) = ((lo.max(near) / step).ceil().as_ivec2(), ((lo + BLOCK).min(far) / step).ceil().as_ivec2());
+        for (x, z) in (from.x..to.x).flat_map(|x| (from.y..to.y).map(move |z| (x, z))) {
+            let [i, j] = [143, 144].map(|salt| (hash(x, z, salt) * trees::WOOD as f32) as i32);
+            let (gx, gz) = (x * trees::WOOD + i, z * trees::WOOD + j);
+            if closed(gx, gz) && let Some(tree) = self.tree(gx, gz) {
+                tree.picture(leaves, Lod::Wood);
             }
         }
     }
@@ -1043,7 +1060,7 @@ pub fn stream(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut leav
 /// Builds the city around `around`: the far blocks of the whole city, the tiles in reach, the lake and the
 /// ground, and keeps what later tiles are built from as the `City` resource.
 #[allow(clippy::too_many_arguments)]
-pub fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, leaves: &mut Assets<textures::Leaves>, facades: &mut Assets<textures::Facade>, far_walls: &mut Assets<textures::FarWalls>, grounds: &mut Assets<textures::Ground>, images: &mut Assets<Image>, ground: &mut Heightfield, scene: Scene, around: Vec2, airports: &[f32]) -> Streets {
+pub fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, leaves: &mut Assets<textures::Leaves>, facades: &mut Assets<textures::Facade>, far_walls: &mut Assets<textures::FarWalls>, grounds: &mut Assets<textures::Ground>, peaks: &mut Assets<textures::Peaks>, images: &mut Assets<Image>, ground: &mut Heightfield, scene: Scene, around: Vec2, airports: &[f32]) -> Streets {
     let start = Instant::now();
     let mut streets = Streets::default();
     let k = scene.detail.clamp(0.1, 1.0);
@@ -1083,7 +1100,9 @@ pub fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     let stands: Vec<Vec2> = crate::boats::stands().into_iter().chain(crate::paraglide::clearings()).map(Vec2::from).collect();
     let ghat = |ring: &[Vec2]| stands.iter().any(|s| ring.iter().any(|p| p.distance_squared(*s) < 1600.0));
     for (head, mut ring) in records(&scene.buildings, 1) {
-        if ring.len() < 3 || (soft && ring[0].distance(around) > SOFT_CITY) || landmark(ring[0]) || ghat(&ring) {
+        // A landmark's own outline is mapped as a house too, its corners just on the edge: its middle tells.
+        let middle = ring.iter().sum::<Vec2>() / ring.len().max(1) as f32;
+        if ring.len() < 3 || (soft && ring[0].distance(around) > SOFT_CITY) || landmark(ring[0]) || landmark(middle) || ghat(&ring) {
             continue;
         }
         let outline = flat(&ring);
@@ -1141,7 +1160,8 @@ pub fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     if let Some((sky_grid, corner)) = scene.skyline {
         // Under the city's sharper ground, which covers it near the player; on its own beyond.
         const DROP: f32 = 30.0;
-        world::spawn_terrain(commands, meshes, materials, grounds, images, &sky_grid, Vec3::new(corner.x, -DROP, corner.y), None, None);
+        let look = peaks.add(textures::peaks(images, corner, Vec2::new(sky_grid.size_x, sky_grid.size_z)));
+        world::spawn_range(commands, meshes, look, &sky_grid, Vec3::new(corner.x, -DROP, corner.y), Vec2::new(ground.size_x, ground.size_z));
         // Light and reflections with the real skyline round the start in them.
         let hills = sky::Horizon::trace(&sky_grid, corner, DROP, ground, eye, houses.iter().map(|h: &(Vec<Vec2>, f32)| h.0[0]));
         commands.insert_resource(sky::Bake::new(hills, !soft));

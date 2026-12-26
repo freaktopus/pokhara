@@ -732,6 +732,8 @@ pub(crate) struct Body {
     pub(crate) root: Entity,
     joints: [Entity; J],
     mesh: Entity,
+    /// The same again upside down in the water (`reflect`).
+    image: Option<Entity>,
     figure: Figure,
 }
 
@@ -754,12 +756,22 @@ impl Body {
             ))
             .id();
         commands.entity(root).insert(Eyes::of(&joints, f));
-        Body { root, joints, mesh, figure: f.clone() }
+        Body { root, joints, mesh, image: None, figure: f.clone() }
+    }
+
+    /// Draws the person once more in `material`, moving as they do: their image in the water.
+    pub(crate) fn reflect(&mut self, commands: &mut Commands, material: impl Bundle) {
+        let f = &self.figure;
+        let skin = SkinnedMesh { inverse_bindposes: f.inverse.clone(), joints: self.joints.to_vec() };
+        let around = Aabb::from_min_max(Vec3::new(-1.0, -0.6, -1.2), Vec3::new(1.0, 2.4, 1.0));
+        self.image = Some(commands.spawn((Mesh3d(f.near.clone()), material, skin, around, NoAutoAabb, bevy::light::NotShadowCaster, Transform::default(), ChildOf(self.root))).id());
     }
 
     /// The same person in another look, or another person: the joints stay.
     pub(crate) fn dress(&mut self, commands: &mut Commands, f: &Figure) {
-        commands.entity(self.mesh).insert((Mesh3d(f.near.clone()), SkinnedMesh { inverse_bindposes: f.inverse.clone(), joints: self.joints.to_vec() }));
+        for mesh in [Some(self.mesh), self.image].into_iter().flatten() {
+            commands.entity(mesh).insert((Mesh3d(f.near.clone()), SkinnedMesh { inverse_bindposes: f.inverse.clone(), joints: self.joints.to_vec() }));
+        }
         commands.entity(self.root).insert(Eyes::of(&self.joints, f));
         self.figure = f.clone();
     }

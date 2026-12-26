@@ -10,9 +10,13 @@ use std::f32::consts::TAU;
 use std::sync::Mutex;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::asset::uuid_handle;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, Face};
+use bevy::shader::{Shader, ShaderRef};
 use saptara_sim::Controls;
 use saptara_sim::boat::{self, Boat, FLOOR, HULL, LENGTH, PADDLE, SEATED, Water};
 use saptara_sim::people::{self, Pose, Walker};
@@ -31,10 +35,103 @@ use crate::world::Terrain;
 use crate::{Ground, Input, Player, Rider, Vehicle};
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(PreUpdate, take_or_leave.after(bevy::input::InputSystems))
+    let shader = Shader::from_wesl(MIRROR_WESL, "embedded://saptara_game/mirror.wesl");
+    let _ = app.world_mut().resource_mut::<Assets<Shader>>().insert(MIRROR_SHADER.id(), shader);
+    app.add_plugins(MaterialPlugin::<MirrorMaterial>::default())
+        .add_systems(PreUpdate, take_or_leave.after(bevy::input::InputSystems))
         .add_systems(Update, (build.run_if(resource_exists_and_changed::<Streets>), draw).chain())
         .add_systems(FixedUpdate, row);
 }
+
+// ---- Boats in the water's mirror --------------------------------------------------------------------------------
+
+/// The lake as a mirror for the boats on it: each boat is drawn a second time upside down under the surface, laid on the
+/// surface where the eye would see it, darker and broken by the ripples.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+pub(crate) struct Mirror {
+    /// x: the lake's level. y: how far above it the image begins (people's feet are behind the planks).
+    #[uniform(100)]
+    lake: Vec4,
+}
+
+const MIRROR_SHADER: Handle<Shader> = uuid_handle!("7c2e9d14-6b3f-4a58-9e07-c1d85f2ab346");
+
+impl MaterialExtension for Mirror {
+    fn vertex_shader() -> ShaderRef {
+        MIRROR_SHADER.into()
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+type MirrorMaterial = ExtendedMaterial<StandardMaterial, Mirror>;
+
+/// Light and shade are the boat's own (its place and normal go on unchanged); only where it lands on the screen is the
+/// mirrored point's, at the depth of the water in front of it.
+const MIRROR_WESL: &str = r#"
+import bevy_pbr::render::{
+    mesh_functions,
+    skinning,
+    forward_io::{Vertex, VertexOutput, decompress_vertex},
+    view_transformations::position_world_to_clip,
+    mesh_view_bindings::{globals, view},
+};
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> lake: vec4<f32>;
+
+// The water's own colour (textures::water), linear.
+const DEEP: vec3<f32> = vec3<f32>(0.008, 0.020, 0.015);
+
+@vertex
+fn vertex(vertex_in: Vertex) -> VertexOutput {
+    var out: VertexOutput;
+    let v = decompress_vertex(vertex_in, vertex_in.instance_index);
+@if(SKINNED)
+    let world_from_local = skinning::skin_model(v.joint_indices, v.joint_weights, vertex_in.instance_index);
+@if(!SKINNED)
+    let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
+    let p = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(v.position, 1.0));
+    let eye = view.world_position.xyz;
+    let over = max(eye.y - lake.x, 0.001);
+    let up = max(p.y - lake.x, 0.0);
+    let t = globals.time;
+    // The higher the thing, the further its image is thrown about by the ripples.
+    let stir = up * (0.04 * sin(up * 9.0 - t * 2.3 + p.x * 1.3) + 0.022 * sin(up * 17.0 + t * 1.7 + p.z * 1.9));
+    let aside = normalize(vec2<f32>(eye.z - p.z, p.x - eye.x) + 1e-4) * stir;
+    let q = vec3<f32>(p.x + aside.x, lake.x - up, p.z + aside.y);
+    out.position = position_world_to_clip(q);
+    // Where the way to it goes through the surface: depth is one over the distance, so the clip depth just grows. All that
+    // is seen through one point of the surface would share its depth, so a hair is added: the boat before its people, and
+    // of a person what is nearer before the rest, by how far it is from their middle.
+    var before = 0.02;
+    if lake.y > 0.0 {
+        let middle = position_world_to_clip(mesh_functions::get_world_from_local(vertex_in.instance_index)[3].xyz).w;
+        before = 0.0105 - 0.008 * clamp(out.position.w - middle, -1.0, 1.0);
+    }
+    out.position.z *= (over + up) / over + before;
+    if eye.y < lake.x + 0.02 { out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0); }
+    out.world_position = p;
+@if(SKINNED)
+    out.world_normal = skinning::skin_normals(world_from_local, v.normal);
+@if(!SKINNED)
+    out.world_normal = mesh_functions::mesh_normal_local_to_world(v.normal, vertex_in.instance_index);
+    let grazing = 1.0 - (over + up) / distance(eye, q);
+    let shine = clamp(0.10 + 0.85 * pow(grazing, 3.0), 0.0, 0.8);
+@if(VERTEX_UVS_A)
+    out.uv = v.uv;
+@if(VERTEX_COLORS)
+    out.color = vec4<f32>(mix(DEEP, v.color.rgb, shine), select(v.color.a * (0.88 - 0.22 * smoothstep(0.3, 2.6, up)), 0.0, up < lake.y));
+@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = vertex_in.instance_index;
+    return out;
+}
+"#;
 
 // ---- The page's places ----------------------------------------------------------------------------------------
 
@@ -103,6 +200,8 @@ pub(crate) struct Rowing {
     shell: Vec<Entity>,
     /// On the lake, whether or not the player is in it; else it waits at a stand, unseen.
     afloat: bool,
+    /// The V it draws on the water; a remote player's boat has none.
+    trail: Option<Entity>,
 }
 
 /// What a boat looks like: its paint, painted name and canopy, or which of the roofed boats it is.
@@ -201,6 +300,7 @@ struct Doonga {
     stops: Option<[(P, f32, f32); 3]>,
     home: P,
     fit: Fit,
+    trail: Entity,
 }
 
 /// A moored boat rocking on the water where it was tied.
@@ -537,19 +637,31 @@ const WHITE: [f32; 3] = [0.92, 0.92, 0.88];
 /// gunwales, then turquoise, red, green, yellow, orange and violet, the inside painted too and the thwarts in a
 /// contrasting colour.
 const PAINTS: [Paint; 8] = [
-    paint([0.12, 0.30, 0.66], RED, RED, [0.20, 0.42, 0.76], RED, RED),
-    paint([0.30, 0.62, 0.86], RED, RED, [0.40, 0.68, 0.88], WOOD, WHITE),
-    paint([0.16, 0.60, 0.64], RED, YELLOW, [0.24, 0.66, 0.70], RED, YELLOW),
-    paint([0.74, 0.16, 0.13], BLUE, YELLOW, [0.22, 0.60, 0.62], YELLOW, YELLOW),
-    paint([0.15, 0.47, 0.29], YELLOW, YELLOW, [0.22, 0.55, 0.36], YELLOW, YELLOW),
-    paint(YELLOW, BLUE, BLUE, [0.92, 0.76, 0.22], BLUE, BLUE),
-    paint([0.90, 0.46, 0.12], [0.90, 0.46, 0.12], BLUE, [0.86, 0.52, 0.20], WOOD, BLUE),
-    paint([0.38, 0.30, 0.66], RED, RED, [0.30, 0.46, 0.80], RED, RED),
+    paint([0.10, 0.36, 0.70], [0.10, 0.36, 0.70], RED, [0.60, 0.15, 0.13], [0.16, 0.42, 0.72], [0.10, 0.36, 0.70]),
+    paint([0.16, 0.50, 0.74], [0.16, 0.50, 0.74], RED, [0.20, 0.46, 0.70], WOOD, WHITE),
+    paint([0.12, 0.48, 0.50], [0.12, 0.48, 0.50], YELLOW, [0.18, 0.50, 0.52], [0.62, 0.16, 0.12], [0.12, 0.48, 0.50]),
+    paint([0.62, 0.13, 0.12], [0.62, 0.13, 0.12], BLUE, [0.16, 0.42, 0.56], YELLOW, YELLOW),
+    paint([0.13, 0.40, 0.26], [0.13, 0.40, 0.26], YELLOW, [0.18, 0.46, 0.30], YELLOW, [0.13, 0.40, 0.26]),
+    paint([0.84, 0.62, 0.13], [0.62, 0.13, 0.12], BLUE, [0.78, 0.60, 0.20], BLUE, BLUE),
+    paint([0.76, 0.38, 0.12], [0.76, 0.38, 0.12], BLUE, [0.70, 0.42, 0.18], WOOD, [0.76, 0.38, 0.12]),
+    paint([0.12, 0.30, 0.62], [0.62, 0.13, 0.12], RED, [0.20, 0.42, 0.68], [0.62, 0.13, 0.12], WHITE),
+];
+/// The roofed boats' twin hulls, white over blue.
+const RAFTS: [Paint; 2] = [
+    paint([0.84, 0.86, 0.86], [0.84, 0.86, 0.86], [0.14, 0.42, 0.68], [0.30, 0.52, 0.70], [0.14, 0.42, 0.68], [0.14, 0.42, 0.68]),
+    paint([0.16, 0.44, 0.70], [0.16, 0.44, 0.70], WHITE, [0.30, 0.52, 0.70], [0.62, 0.13, 0.12], WHITE),
 ];
 /// Blues are the most common by far.
 const PAINT_ODDS: [usize; 18] = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 4, 5, 6, 7];
 const CANOPIES: [[f32; 3]; 3] = [[0.80, 0.16, 0.22], [0.14, 0.52, 0.36], [0.16, 0.36, 0.72]];
 const LIFE_JACKET: [f32; 3] = [0.98, 0.40, 0.06];
+
+/// What the water shows of each: `hull`, `canopy` and `raft` seen from below.
+struct Images {
+    hulls: Vec<Handle<Mesh>>,
+    canopies: Vec<Handle<Mesh>>,
+    rafts: Vec<Handle<Mesh>>,
+}
 
 /// The meshes and materials every boat shares.
 #[derive(Resource)]
@@ -558,10 +670,17 @@ pub(crate) struct Kit {
     names: Vec<Handle<Mesh>>,
     canopies: Vec<Handle<Mesh>>,
     rafts: Vec<Handle<Mesh>>,
+    images: Images,
     paddle: Handle<Mesh>,
     paint: Handle<StandardMaterial>,
     cloth: Handle<StandardMaterial>,
     lettering: Option<Handle<StandardMaterial>>,
+    /// Boats' images in the water, where the machine affords them.
+    mirror: Option<Handle<MirrorMaterial>>,
+    /// The same for the people in them.
+    crowd: Option<Handle<MirrorMaterial>>,
+    trail: Handle<Mesh>,
+    foam: Handle<StandardMaterial>,
 }
 
 impl Kit {
@@ -569,27 +688,54 @@ impl Kit {
         let fit = Fit { scheme: id % PAINTS.len(), name: Some(id % NAMES as usize), ..default() };
         let (root, ..) = self.spawn(commands, Vec3::ZERO, 0.0, fit, false);
         commands.entity(root).remove::<Terrain>(); // owned by avatars, not the current city's scenery
-        Rowing { boat: Boat::new(0.0, 0.0, 0.0), root, rig: self.rig(commands, root, figure, people), fit, shell: Vec::new(), afloat: true }
+        Rowing { boat: Boat::new(0.0, 0.0, 0.0), root, rig: self.rig(commands, root, figure, people), fit, shell: Vec::new(), afloat: true, trail: None }
     }
 
-    /// A boat's root at `at` facing `heading`, its parts that cast shadows, and its painted name.
-    fn spawn(&self, commands: &mut Commands, at: Vec3, heading: f32, fit: Fit, visible: bool) -> (Entity, Vec<Entity>, Option<Entity>) {
+    /// A boat's root at `at` facing `heading`, its parts that cast shadows, and the rest (its name, its image in the water).
+    fn spawn(&self, commands: &mut Commands, at: Vec3, heading: f32, fit: Fit, visible: bool) -> (Entity, Vec<Entity>, Vec<Entity>) {
         let root = commands.spawn((Transform::from_translation(at).with_rotation(Quat::from_rotation_y(heading)), if visible { Visibility::Inherited } else { Visibility::Hidden }, Terrain)).id();
         let (parts, name) = self.shell(commands, root, fit);
         (root, parts, name)
     }
 
-    /// The parts of a boat like `fit` on `root`: those that cast shadows, and its painted name.
-    fn shell(&self, commands: &mut Commands, root: Entity, fit: Fit) -> (Vec<Entity>, Option<Entity>) {
+    /// The parts of a boat like `fit` on `root`: those that cast shadows, and the rest.
+    fn shell(&self, commands: &mut Commands, root: Entity, fit: Fit) -> (Vec<Entity>, Vec<Entity>) {
+        let mut rest = Vec::new();
         if let Some(k) = fit.raft {
-            return (vec![commands.spawn((Mesh3d(self.rafts[k].clone()), MeshMaterial3d(self.cloth.clone()), ChildOf(root))).id()], None);
+            self.mirror(commands, root, &self.images.rafts[k], Vec3::ZERO, &mut rest);
+        } else {
+            self.mirror(commands, root, &self.images.hulls[fit.scheme], Vec3::ZERO, &mut rest);
+            if let Some(c) = fit.canopy {
+                self.mirror(commands, root, &self.images.canopies[c], Vec3::ZERO, &mut rest);
+            }
+        }
+        if let Some(k) = fit.raft {
+            return (vec![commands.spawn((Mesh3d(self.rafts[k].clone()), MeshMaterial3d(self.cloth.clone()), ChildOf(root))).id()], rest);
         }
         let mut casting = vec![commands.spawn((Mesh3d(self.hulls[fit.scheme].clone()), MeshMaterial3d(self.paint.clone()), ChildOf(root))).id()];
-        let name = fit.name.zip(self.lettering.as_ref()).map(|(n, m)| commands.spawn((Mesh3d(self.names[n].clone()), MeshMaterial3d(m.clone()), NotShadowCaster, ChildOf(root))).id());
+        rest.extend(fit.name.zip(self.lettering.as_ref()).map(|(n, m)| commands.spawn((Mesh3d(self.names[n].clone()), MeshMaterial3d(m.clone()), NotShadowCaster, ChildOf(root))).id()));
         if let Some(c) = fit.canopy {
             casting.push(commands.spawn((Mesh3d(self.canopies[c].clone()), MeshMaterial3d(self.cloth.clone()), ChildOf(root))).id());
         }
-        (casting, name)
+        (casting, rest)
+    }
+
+    /// `mesh`'s image in the water, at `at` in the boat's metres.
+    fn mirror(&self, commands: &mut Commands, root: Entity, mesh: &Handle<Mesh>, at: Vec3, out: &mut Vec<Entity>) {
+        if let Some(m) = &self.mirror {
+            out.push(commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(at), NotShadowCaster, ChildOf(root))).id());
+        }
+    }
+
+    /// The same for somebody who sits still.
+    fn reflect(&self, commands: &mut Commands, root: Entity, person: &Handle<Mesh>, at: Vec3) {
+        if let Some(m) = &self.crowd {
+            commands.spawn((Mesh3d(person.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(at), NotShadowCaster, ChildOf(root)));
+        }
+    }
+
+    fn trail(&self, commands: &mut Commands) -> Entity {
+        commands.spawn((Mesh3d(self.trail.clone()), MeshMaterial3d(self.foam.clone()), Transform::default(), Visibility::Hidden, NotShadowCaster, Terrain)).id()
     }
 
     /// A boat with nobody in it, lying at `c`: every other boat keeps off it.
@@ -612,8 +758,12 @@ impl Kit {
     }
 
     fn rig(&self, commands: &mut Commands, root: Entity, figure: &Figure, people: &Cast) -> Rig {
-        let (body, seat) = self.seat(commands, root, figure, people, 0.0, STERN_SEAT);
+        let (mut body, seat) = self.seat(commands, root, figure, people, 0.0, STERN_SEAT);
         let paddle = commands.spawn((Mesh3d(self.paddle.clone()), MeshMaterial3d(self.paint.clone()), Transform::default(), ChildOf(root))).id();
+        if let Some(m) = &self.crowd {
+            body.reflect(commands, MeshMaterial3d(m.clone()));
+        }
+        self.mirror(commands, paddle, &self.paddle, Vec3::ZERO, &mut Vec::new());
         Rig { body, paddle, seat }
     }
 }
@@ -628,7 +778,7 @@ fn build(
     ground: Option<Res<Ground>>,
     (people, wardrobe): (Option<Res<Cast>>, Res<figure::Wardrobe>),
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut materials, mut mirrors, looks): (ResMut<Assets<StandardMaterial>>, ResMut<Assets<MirrorMaterial>>, Res<Assets<figure::Looks>>),
     mut images: ResMut<Assets<Image>>,
     city: Option<Res<crate::city::City>>,
 ) {
@@ -667,18 +817,35 @@ fn build(
         .collect();
 
     // Shared meshes and materials.
-    let paint_material = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.42, ..default() });
+    let tier = crate::quality::now().level as usize;
+    let paint_material = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.55, ..default() });
     let cloth = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.9, double_sided: true, cull_mode: None, ..default() });
     let lettering = names.map(|atlas| materials.add(StandardMaterial { alpha_mode: AlphaMode::Mask(0.5), ..crate::textures::signs(&mut images, Some(atlas)) }));
     let kit = Kit { // shared across all stands
-        hulls: (0..PAINTS.len()).map(|k| meshes.add(hull(&PAINTS[k], k % 2 == 1).mesh())).collect(),
+        hulls: (0..PAINTS.len()).map(|k| meshes.add(hull(&PAINTS[k], k % 2 == 1, false).mesh())).collect(),
         names: (0..NAMES).map(|k| meshes.add(name_plates(k).mesh())).collect(),
-        canopies: CANOPIES.iter().map(|c| meshes.add(canopy(*c).mesh())).collect(),
-        rafts: [0, 1].map(|k| meshes.add(raft(&PAINTS[k * 2]).mesh())).to_vec(),
+        canopies: CANOPIES.iter().map(|c| meshes.add(canopy(*c, false).mesh())).collect(),
+        rafts: RAFTS.iter().map(|p| meshes.add(raft(p, false).mesh())).collect(),
+        images: Images {
+            hulls: PAINTS.iter().map(|p| meshes.add(hull(p, false, true).mesh())).collect(),
+            canopies: CANOPIES.iter().map(|c| meshes.add(canopy(*c, true).mesh())).collect(),
+            rafts: RAFTS.iter().map(|p| meshes.add(raft(p, true).mesh())).collect(),
+        },
         paddle: meshes.add(paddle().mesh()),
         paint: paint_material,
         cloth,
         lettering,
+        mirror: (tier > 0).then(|| mirrors.add(MirrorMaterial {
+            base: StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.0, alpha_mode: AlphaMode::Blend, cull_mode: Some(Face::Front), ..default() },
+            extension: Mirror { lake: Vec4::new(level, 0.0, 0.0, 0.0) },
+        })),
+        crowd: (tier > 0).then(|| mirrors.add(MirrorMaterial {
+            // Not blended: an arm before the chest needs the depth to stay before it.
+            base: StandardMaterial { base_color_texture: looks.get(&people.material).and_then(|m| m.base.base_color_texture.clone()), perceptual_roughness: 1.0, reflectance: 0.0, alpha_mode: AlphaMode::Mask(0.4), cull_mode: Some(Face::Front), ..default() },
+            extension: Mirror { lake: Vec4::new(level, 0.24, 0.0, 0.0) },
+        })),
+        trail: meshes.add(trail()),
+        foam: materials.add(StandardMaterial { perceptual_roughness: 0.6, alpha_mode: AlphaMode::Blend, ..default() }),
     };
     let scheme = |k: i32| PAINT_ODDS[(hash(k, 1, 61) * PAINT_ODDS.len() as f32) as usize % PAINT_ODDS.len()];
     let name = |k: i32| (hash(k, 2, 61) < 0.8).then_some((hash(k, 3, 61) * NAMES as f32) as usize % NAMES as usize);
@@ -795,14 +962,15 @@ fn build(
     let fit = Fit { scheme: 1, name: Some(0), ..default() };
     let (root, parts, plate) = kit.spawn(&mut commands, Vec3::new(p[0], level, p[1]), h, fit, false);
     let rig = kit.rig(&mut commands, root, &me, &people);
-    commands.insert_resource(Rowing { boat: Boat::new(p[0], p[1], h), root, rig, fit, shell: parts.into_iter().chain(plate).collect(), afloat: false });
+    let wake = kit.trail(&mut commands);
+    commands.insert_resource(Rowing { boat: Boat::new(p[0], p[1], h), root, rig, fit, shell: parts.into_iter().chain(plate).collect(), afloat: false, trail: Some(wake) });
 
     // The boatmen: some wandering with tourists, and the ferry to Tal Barahi.
-    let home = launches[0].0;
     let lake = Lake { water, level, stands, launches, jetties: jetty.into_iter().collect() };
-    let mut fleet = Fleet { boats: Vec::new(), circles: Vec::with_capacity(8 * HULL.len()), others: Vec::with_capacity(8 * HULL.len()), splash: None };
-    for k in 0..8i32 {
+    let mut fleet = Fleet { boats: Vec::new(), circles: Vec::with_capacity(26 * HULL.len()), others: Vec::with_capacity(26 * HULL.len()), splash: None };
+    for k in 0..[8, 16, 26][tier] {
         let ferry = k == 0;
+        let home = lake.launches[k as usize % lake.launches.len()].0; // boats are out from every stand
         let stops = match (ferry, ferry_slot, jetty) {
             (true, Some((slot, n)), Some(jetty)) => Some([(jetty, 6.0, 25.0), ([slot[0] + n[0] * 14.0, slot[1] + n[1] * 14.0], 5.0, 0.0), (slot, 2.0, 30.0)]),
             (true, ..) => continue,
@@ -817,16 +985,18 @@ fn build(
         let rig = kit.rig(&mut commands, root, &boatmen[k as usize % boatmen.len()], &people);
         let still = commands.spawn((Mesh3d(stills[k as usize % boatmen.len()].clone()), MeshMaterial3d(people.material.clone()), Transform::from_translation(rig.seat), Visibility::Hidden, ChildOf(root))).id();
         casting.extend(rig.body.meshes().iter().copied().chain([rig.paddle, still]));
-        let riders = if ferry { 4 } else { (hash(k, 11, 61) * 3.5) as usize };
+        let riders = if ferry { 4 } else { (hash(k, 11, 61) * 4.4) as usize };
+        kit.reflect(&mut commands, still, &stills[k as usize % boatmen.len()], Vec3::ZERO);
         for s in 0..riders {
             let (z, x) = (THWARTS[1 + s / 2] - 0.05, if riders - (s / 2) * 2 == 1 { 0.0 } else if s % 2 == 0 { -0.22 } else { 0.22 });
             let look = tourists[(k as usize * 3 + s) % tourists.len()].clone();
+            kit.reflect(&mut commands, root, &look, Vec3::new(x, FLOOR, z));
             casting.push(commands.spawn((Mesh3d(look), MeshMaterial3d(people.material.clone()), Transform::from_xyz(x, FLOOR, z), ChildOf(root))).id());
         }
         commands.entity(root).insert(Shade { parts: casting, cast: true });
         let mut boat = Boat::new(start.0[0], start.0[1], start.1);
         boat.stroke = hash(k, 12, 61); // not all in step
-        let mut d = Doonga { boat, root, rig, still, far: false, seed: k * 7, leg: 0, target: start.0, wait: 2.0 + 6.0 * hash(k, 13, 61), stops, home, fit };
+        let mut d = Doonga { boat, root, rig, still, far: false, seed: k * 7, leg: 0, target: start.0, wait: 2.0 + 6.0 * hash(k, 13, 61), stops, home, fit, trail: kit.trail(&mut commands) };
         d.target = match stops {
             Some(s) => s[0].0,
             None => wander(&lake, home, Some(start.0), d.seed, 1),
@@ -895,6 +1065,21 @@ fn draw(
     // Beyond these distances a boat's rocking and its boatman's arms are under a pixel or two: they keep still.
     let near = |x: f32, z: f32, reach: f32| (x - player.pos.x).hypot(z - player.pos.z) < reach;
     let aboard = player.vehicle == Vehicle::Boat;
+    // The V behind a boat under way, longer and wider the faster it goes.
+    let trail = |e: Entity, b: &Boat, on: bool, parts: &mut Query<&mut Transform>, show: &mut dyn FnMut(Entity, bool)| {
+        let k = ((b.speed - 0.25) / 1.6).clamp(0.0, 1.0);
+        let on = on && k > 0.02;
+        show(e, on);
+        if on && let Ok(mut tr) = parts.get_mut(e) {
+            *tr = Transform::from_xyz(b.x, lake.level + 0.03, b.z).with_rotation(Quat::from_rotation_y(b.heading)).with_scale(Vec3::new(0.35 + 0.65 * k, 1.0, 0.45 + 0.55 * k));
+        }
+    };
+    if let Some(e) = rowing.trail {
+        trail(e, &rowing.boat, rowing.afloat, &mut parts, &mut show);
+    }
+    for d in &fleet.boats {
+        trail(d.trail, &d.boat, near(d.boat.x, d.boat.z, 600.0), &mut parts, &mut show);
+    }
     show(rowing.root, rowing.afloat);
     show(rowing.rig.body.root, aboard);
     show(rowing.rig.paddle, aboard);
@@ -1067,6 +1252,22 @@ impl Mesher {
         }
     }
 
+    /// An upright, in short lengths where the ripples must bend it.
+    fn post(&mut self, a: Vec3, b: Vec3, r: f32, c: [f32; 3], bends: bool) {
+        let n = if bends { 10 } else { 1 };
+        for k in 0..n {
+            self.rod(a.lerp(b, k as f32 / n as f32), a.lerp(b, (k + 1) as f32 / n as f32), r, c);
+        }
+    }
+
+    /// A sheet of cloth facing `n`, with a back of its own for the water, whose image hides what faces away.
+    fn sheet(&mut self, p: [Vec3; 4], n: Vec3, c: [f32; 3], backed: bool) {
+        self.flat(p, n, c);
+        if backed {
+            self.flat(p, -n, shade(c, 0.7));
+        }
+    }
+
     fn mesh(self) -> Mesh {
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
@@ -1077,56 +1278,63 @@ impl Mesher {
     }
 }
 
-/// Piecewise linear through `(u, value)` keys.
+/// A smooth curve through `(u, value)` keys, level at the first (the boat's middle).
 fn keys(u: f32, k: &[(f32, f32)]) -> f32 {
-    for w in k.windows(2) {
-        if u <= w[1].0 {
-            return w[0].1 + (w[1].1 - w[0].1) * ((u - w[0].0) / (w[1].0 - w[0].0)).clamp(0.0, 1.0);
-        }
-    }
-    k[k.len() - 1].1
+    let slope = |i: usize| match i {
+        0 => 0.0,
+        i if i + 1 < k.len() => (k[i + 1].1 - k[i - 1].1) / (k[i + 1].0 - k[i - 1].0),
+        i => (k[i].1 - k[i - 1].1) / (k[i].0 - k[i - 1].0),
+    };
+    let i = k.windows(2).position(|w| u <= w[1].0).unwrap_or(k.len() - 2);
+    let ((a, y0), (b, y1)) = (k[i], k[i + 1]);
+    let (d, t) = (b - a, ((u - a) / (b - a)).clamp(0.0, 1.0));
+    let (t2, t3) = (t * t, t * t * t);
+    y0 * (2.0 * t3 - 3.0 * t2 + 1.0) + slope(i) * d * (t3 - 2.0 * t2 + t) + y1 * (3.0 * t2 - 2.0 * t3) + slope(i + 1) * d * (t3 - t2)
 }
 
 /// A doonga's cross-section `u` of the way from the middle (0) to either end (1): the gunwale's half-beam and
-/// height, the bottom's height and the chine's half-width, metres from the waterline. Long and narrow with a
-/// parallel middle, the ends drawn to sharp points that rise a little and rake up from the bottom.
+/// height, the bottom's height and the chine's half-width, metres from the waterline. Long and narrow, one unbroken
+/// curve from end to end, the ends drawn to points that sweep up out of the water.
 fn section(u: f32) -> (f32, f32, f32, f32) {
-    let w = keys(u, &[(0.0, 0.6), (0.35, 0.595), (0.55, 0.55), (0.72, 0.45), (0.85, 0.31), (0.94, 0.15), (1.0, 0.0)]);
-    let g = keys(u, &[(0.0, 0.46), (0.5, 0.47), (0.75, 0.52), (0.9, 0.60), (1.0, 0.70)]);
-    let k = keys(u, &[(0.0, -0.16), (0.6, -0.15), (0.8, -0.09), (0.9, 0.02), (0.96, 0.2), (1.0, 0.44)]);
-    let b = keys(u, &[(0.0, 0.40), (0.5, 0.38), (0.7, 0.28), (0.85, 0.13), (0.93, 0.03), (1.0, 0.0)]);
-    (w, g, k, b)
+    let w = keys(u, &[(0.0, 0.6), (0.3, 0.575), (0.55, 0.485), (0.75, 0.34), (0.9, 0.16), (1.0, 0.012)]);
+    let g = keys(u, &[(0.0, 0.36), (0.3, 0.375), (0.6, 0.44), (0.8, 0.54), (1.0, 0.70)]);
+    let k = keys(u, &[(0.0, -0.17), (0.5, -0.15), (0.75, -0.08), (0.9, 0.09), (1.0, 0.40)]);
+    let b = keys(u, &[(0.0, 0.40), (0.5, 0.33), (0.75, 0.18), (0.9, 0.05), (1.0, 0.0)]);
+    (w.max(0.0), g, k, b.max(0.0))
 }
 
 /// Up the side from the chine (0) to the gunwale (1): where the paint changes.
-const SIDE: [f32; 8] = [0.0, 0.25, 0.5, 0.7, 0.8, 0.86, 0.92, 1.0];
+const SIDE: [f32; 8] = [0.0, 0.12, 0.3, 0.5, 0.68, 0.76, 0.86, 1.0];
 
 /// The outside of the hull at `u` and `t` of the way up its side: (x, y).
 fn side_at(u: f32, t: f32) -> Vec2 {
     let (w, g, k, b) = section(u);
-    Vec2::new(b + (w - b) * t.powf(0.85), k + 0.04 + (g - k - 0.04) * t)
+    Vec2::new(b + (w - b) * t.powf(0.8), k + 0.03 + (g - k - 0.03) * t)
 }
 
-/// The right half of the outside, bottom centre to gunwale.
+/// The right half of the outside, bottom centre to gunwale. The second row up the side lies on the waterline, where the
+/// tar under water ends.
 fn outline(u: f32) -> [Vec2; 11] {
-    let (_, _, k, b) = section(u);
+    let (_, g, k, b) = section(u);
     let mut o = [Vec2::ZERO; 11];
     (o[0], o[1], o[2]) = (Vec2::new(0.0, k), Vec2::new(b * 0.5, k), Vec2::new(b * 0.9, k + 0.01));
+    let water = ((0.035 - k - 0.03) / (g - k - 0.03)).clamp(0.0, 0.9);
     for (j, t) in SIDE.iter().enumerate() {
-        o[3 + j] = side_at(u, *t);
+        o[3 + j] = side_at(u, if j == 0 { 0.0 } else { water + (1.0 - water) * (t - SIDE[1]) / (1.0 - SIDE[1]) });
     }
     o
 }
 
 /// Where along the hull the stations are: close at the pointed ends, and on the paint's edges.
-const STATIONS: [f32; 10] = [0.0, 0.35, 0.5, 0.55, 0.72, 0.8, 0.86, 0.9, 0.95, 1.0];
+const STATIONS: [f32; 17] = [0.0, 0.1, 0.2, 0.3, 0.4, 0.48, 0.56, 0.64, 0.7, 0.76, 0.8, 0.84, 0.88, 0.92, 0.95, 0.975, 1.0];
 const HALF: f32 = LENGTH / 2.0;
 /// The ends are decked over from here (of the half-length) out.
-const DECK: f32 = 0.86;
+const DECK: f32 = 0.84;
 
 /// A doonga painted `p`, bow toward -z, the waterline at y 0: the hull outside and in, the gunwale capping,
 /// small decks at both ends, floor boards and five thwarts; `jackets` leaves two life jackets on a seat.
-fn hull(p: &Paint, jackets: bool) -> Mesher {
+/// As the water shows it (`image`) it is only what is seen from below.
+fn hull(p: &Paint, jackets: bool, image: bool) -> Mesher {
     let mut m = Mesher::default();
     let zs: Vec<f32> = STATIONS.iter().rev().map(|u| -u * HALF).chain(STATIONS.iter().skip(1).map(|u| u * HALF)).collect();
     let rings: Vec<[Vec2; 11]> = zs.iter().map(|z| outline(z.abs() / HALF)).collect();
@@ -1147,16 +1355,16 @@ fn hull(p: &Paint, jackets: bool) -> Mesher {
         let u = ((zs[k] + zs[k + 1]) / 2.0).abs() / HALF;
         for s in [1.0, -1.0] {
             for r in 0..10 {
-                // Under the water dark, then a band of the ends' colour along the waterline.
-                let colour = if r <= 3 {
-                    shade(p.ends, 0.35)
-                } else if r == 4 {
-                    shade(p.ends, 0.85)
+                // Tarred to the waterline; the ends' undersides, clear of the water, are painted like the side.
+                let colour = if r <= 3 && u < 0.86 {
+                    [0.10, 0.09, 0.08]
+                } else if r <= 3 {
+                    shade(p.ends, 0.8)
                 } else {
                     let t = (SIDE[r - 3] + SIDE[r - 2]) / 2.0;
-                    if t > 0.92 {
+                    if t > 0.86 {
                         p.cap
-                    } else if (0.8..0.86).contains(&t) {
+                    } else if (0.68..0.76).contains(&t) {
                         p.stripe
                     } else if u > 0.8 {
                         p.ends
@@ -1169,6 +1377,9 @@ fn hull(p: &Paint, jackets: bool) -> Mesher {
                 m.quad(c, n, [Vec2::ZERO; 4], colour);
             }
         }
+        if image {
+            continue;
+        }
         // Inside, the decks, the floor and the gunwale's cap.
         let (u0, u1) = (zs[k].abs() / HALF, zs[k + 1].abs() / HALF);
         let (g0, g1) = (section(u0).1, section(u1).1);
@@ -1180,7 +1391,7 @@ fn hull(p: &Paint, jackets: bool) -> Mesher {
         }
         let floor_t = |u: f32| {
             let (_, g, k, _) = section(u);
-            ((FLOOR - k - 0.04) / (g - k - 0.04)).clamp(0.0, 1.0)
+            ((FLOOR - k - 0.03) / (g - k - 0.03)).clamp(0.0, 1.0)
         };
         let inner = |u: f32, i: usize| {
             let t0 = floor_t(u);
@@ -1207,6 +1418,9 @@ fn hull(p: &Paint, jackets: bool) -> Mesher {
             let q = [Vec3::new(f0 * a, FLOOR, zs[k]), Vec3::new(f0 * b, FLOOR, zs[k]), Vec3::new(f1 * b, FLOOR, zs[k + 1]), Vec3::new(f1 * a, FLOOR, zs[k + 1])];
             m.flat(q, Vec3::Y, shade(p.inside, tone));
         }
+    }
+    if image {
+        return m;
     }
     // Upright painted ribs where the transverse frames meet the planking, close set as in the real boats.
     for i in -8..=8 {
@@ -1243,10 +1457,10 @@ fn cell(k: u32) -> (Vec2, Vec2) {
 fn name_plates(k: u32) -> Mesher {
     let mut m = Mesher::default();
     let (lo, hi) = cell(k);
-    let (z0, z1, y0, y1) = (-1.52, -0.38, 0.165, 0.345);
+    let (z0, z1, y0, y1) = (-1.42, -0.42, 0.075, 0.232);
     let t_at = |u: f32, y: f32| {
         let (_, g, k, _) = section(u);
-        (y - k - 0.04) / (g - k - 0.04)
+        (y - k - 0.03) / (g - k - 0.03)
     };
     for s in [1.0f32, -1.0] {
         let corner = |z: f32, y: f32| {
@@ -1265,19 +1479,19 @@ fn name_plates(k: u32) -> Mesher {
 }
 
 /// A cloth canopy over the middle thwarts on four thin poles, with a short valance.
-fn canopy(c: [f32; 3]) -> Mesher {
+fn canopy(c: [f32; 3], image: bool) -> Mesher {
     let mut m = Mesher::default();
     let (x, z0, z1, top) = (0.47, THWARTS[1] - 0.1, THWARTS[3] + 0.1, FLOOR + 1.78);
     for (px, pz) in [(-x, z0), (x, z0), (-x, z1), (x, z1)] {
-        m.rod(Vec3::new(px, FLOOR + 0.26, pz), Vec3::new(px, top, pz), 0.018, [0.55, 0.55, 0.55]);
+        m.post(Vec3::new(px, FLOOR + 0.26, pz), Vec3::new(px, top, pz), 0.018, [0.55, 0.55, 0.55], image);
     }
     let (rx, rz0, rz1) = (x + 0.12, z0 - 0.15, z1 + 0.15);
-    m.flat([Vec3::new(-rx, top, rz0), Vec3::new(rx, top, rz0), Vec3::new(rx, top, rz1), Vec3::new(-rx, top, rz1)], Vec3::Y, c);
+    m.sheet([Vec3::new(-rx, top, rz0), Vec3::new(rx, top, rz0), Vec3::new(rx, top, rz1), Vec3::new(-rx, top, rz1)], Vec3::Y, c, image);
     let fringe = shade(c, 0.85);
     for (a, b) in [((-rx, rz0), (rx, rz0)), ((rx, rz0), (rx, rz1)), ((rx, rz1), (-rx, rz1)), ((-rx, rz1), (-rx, rz0))] {
         let (a, b) = (Vec3::new(a.0, top, a.1), Vec3::new(b.0, top, b.1));
         let out = (b - a).cross(Vec3::Y).normalize();
-        m.flat([a, b, b - Vec3::Y * 0.14, a - Vec3::Y * 0.14], -out, fringe);
+        m.sheet([a, b, b - Vec3::Y * 0.14, a - Vec3::Y * 0.14], -out, fringe, image);
     }
     m
 }
@@ -1301,11 +1515,11 @@ fn paddle() -> Mesher {
 }
 
 /// Two doongas side by side under one deck and a pitched canvas roof on posts, benches along its rails.
-fn raft(p: &Paint) -> Mesher {
+fn raft(p: &Paint, image: bool) -> Mesher {
     const APART: f32 = 0.92;
     let mut m = Mesher::default();
     for x in [-APART, APART] {
-        let h = hull(p, false);
+        let h = hull(p, false, image);
         let first = m.pos.len() as u32;
         m.pos.extend(h.pos.iter().map(|v| [v[0] + x, v[1], v[2]]));
         m.nrm.extend(h.nrm);
@@ -1313,7 +1527,7 @@ fn raft(p: &Paint) -> Mesher {
         m.col.extend(h.col);
         m.idx.extend(h.idx.iter().map(|i| i + first));
     }
-    let (steel, plank, canvas) = ([0.22, 0.42, 0.62], [0.44, 0.33, 0.23], [0.80, 0.79, 0.74]);
+    let (steel, plank, canvas) = ([0.22, 0.42, 0.62], [0.44, 0.33, 0.23], [0.13, 0.40, 0.66]);
     let (w, l, deck, eaves) = (1.5, 1.95, 0.52, 2.35);
     for k in 0..9 {
         let z = (k as f32 - 4.0) * l / 4.5;
@@ -1321,7 +1535,7 @@ fn raft(p: &Paint) -> Mesher {
     }
     for x in [-w, w] {
         for z in [-l, 0.0, l] {
-            m.rod(Vec3::new(x, deck, z), Vec3::new(x, eaves, z), 0.022, steel);
+            m.post(Vec3::new(x, deck, z), Vec3::new(x, eaves, z), 0.022, steel, image);
         }
         for y in [deck + 0.42, deck + 0.78, eaves] {
             m.rod(Vec3::new(x, y, -l), Vec3::new(x, y, l), 0.018, steel);
@@ -1329,8 +1543,8 @@ fn raft(p: &Paint) -> Mesher {
         m.cuboid(Vec3::new(x * 0.83, deck + 0.4, 0.0), Vec3::X * 0.17, Vec3::Y * 0.02, Vec3::Z * (l - 0.1), p.seats);
         // The roof's slope on this side and the scalloped edge that hangs from it.
         let (r, e, z) = (Vec3::new(0.0, eaves + 0.42, 0.0), Vec3::new(x * 1.16, eaves - 0.04, 0.0), Vec3::Z * (l + 0.35));
-        m.flat([r - z, r + z, e + z, e - z], Vec3::new(x, 4.0, 0.0).normalize(), canvas);
-        m.flat([e - z, e + z, e + z - Vec3::Y * 0.17, e - z - Vec3::Y * 0.17], Vec3::X * x.signum(), p.ends);
+        m.sheet([r - z, r + z, e + z, e - z], Vec3::new(x, 4.0, 0.0).normalize(), canvas, image);
+        m.sheet([e - z, e + z, e + z - Vec3::Y * 0.17, e - z - Vec3::Y * 0.17], Vec3::X * x.signum(), p.ends, image);
     }
     m.rod(Vec3::new(0.0, eaves + 0.4, -l - 0.3), Vec3::new(0.0, eaves + 0.4, l + 0.3), 0.02, steel);
     for z in [-l, l] {
@@ -1338,6 +1552,37 @@ fn raft(p: &Paint) -> Mesher {
         m.rod(Vec3::new(w, eaves, z), Vec3::new(0.0, eaves + 0.4, z), 0.018, steel);
     }
     m
+}
+
+/// What a boat under way draws on the lake, its middle at the origin and its bow toward -z: a crest down each side of a
+/// narrow V, short waves across between them, and the stern's smooth broken water, all fading out behind.
+fn trail() -> Mesh {
+    const ALONG: usize = 72;
+    const ACROSS: usize = 32;
+    const REACH: f32 = 17.0;
+    let mut m = Mesher::default();
+    let (mut pos, mut col, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..=ALONG {
+        let s = i as f32 / ALONG as f32 * REACH; // metres behind the bow
+        for j in 0..=ACROSS {
+            let q = (j as f32 / ACROSS as f32 * 2.0 - 1.0) * 1.25; // 1: on the crest
+            let half = 0.16 + 0.34 * s.min(1.6) + 0.17 * (s - 1.6).max(0.0);
+            let fade = (1.0 - s / REACH).powf(1.4) * (s / 0.5).min(1.0);
+            let edge = ((1.25 - q.abs()) / 0.2).clamp(0.0, 1.0);
+            let crest = (-((q.abs() - 1.0) / (0.09 + 0.1 / (1.0 + s))).powi(2)).exp() * (0.74 + 0.26 * (s * 5.1 + q * 0.9).sin() * (s * 1.7 + 0.6).cos());
+            let ribs = (1.0 - q.abs()).max(0.0) * (0.5 + 0.5 * (s * 4.1 + q * q * 2.4 + (s * 1.3).sin()).sin()).powi(2) * (s - LENGTH).clamp(0.0, 1.0);
+            let churn = (-(q * half / 0.34).powi(2)).exp() * (s - LENGTH + 0.6).clamp(0.0, 1.0) * (-(s - LENGTH) / 3.2).exp() * (0.7 + 0.3 * hash(i as i32, j as i32, 63));
+            pos.push([q * half, 0.0, s - HALF]);
+            col.push([1.0, 1.0, 1.0, (fade * edge * (0.30 * crest + 0.12 * ribs + 0.42 * churn)).clamp(0.0, 0.6)]);
+            if i > 0 && j > 0 {
+                let (d, w) = ((i * (ACROSS + 1) + j) as u32, ACROSS as u32 + 1);
+                idx.extend([d - w - 1, d - 1, d, d - w - 1, d, d - w]);
+            }
+        }
+    }
+    (m.nrm, m.uv) = (vec![[0.0, 1.0, 0.0]; pos.len()], vec![[0.0; 2]; pos.len()]);
+    (m.pos, m.col, m.idx) = (pos, col, idx);
+    m.mesh()
 }
 
 /// A ghat's board (atlas cell `BOOTH_BOARD`), facing -z from its middle.

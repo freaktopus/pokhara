@@ -467,6 +467,12 @@ fn patch_shading(app: &App) {
         "radiances.irradiance = textureSampleLevel(\n            bindings::diffuse_environment_map,\n            bindings::environment_map_sampler,\n            irradiance_sample_dir,\n            0.0)",
         "radiances.irradiance = textureSampleLevel(\n            bindings::specular_environment_map,\n            bindings::environment_map_sampler,\n            irradiance_sample_dir,\n            f32(light_probes.smallest_specular_mip_level_for_view) - 2.0)",
     )], "");
+    // Where a corner stands from the eye, then turned: the whole matrix at once carries the camera's kilometres from the
+    // world's middle, whose last digits change with every step it takes, and everything near trembled.
+    patch(app, "bevy_pbr/render/view_transformations.wesl", &[(
+        "    let clip_pos = view_bindings::view.clip_from_world * vec4(world_pos, 1.0);\n    return clip_pos;",
+        "    let view = view_bindings::view;\n    if view.clip_from_view[3].w == 1.0 { return view.clip_from_world * vec4(world_pos, 1.0); }\n    return view.clip_from_view * vec4((view.view_from_world * vec4(world_pos - view.world_position, 0.0)).xyz, 1.0);",
+    )], "");
     patch(app, "bevy_pbr/render/pbr_functions.wesl", &[
         ("fn apply_pbr_lighting(\n    in: pbr_types::PbrInput,\n) -> vec4<f32> {", "fn apply_pbr_lighting(\n    dry: pbr_types::PbrInput,\n) -> vec4<f32> {\n    let in = air_soak(dry);"),
         ("var light_contrib = lighting::directional_light(i, &lighting_input, enable_diffuse);", "var light_contrib = lighting::directional_light(i, &lighting_input, enable_diffuse) * air_sunlit(in.world_position.y);"),

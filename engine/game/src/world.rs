@@ -179,6 +179,57 @@ pub fn spawn_terrain(commands: &mut Commands, meshes: &mut Assets<Mesh>, materia
     }
 }
 
+/// The mountains round the city from the wide grid `g`, whose north-west corner stands at `offset`: nothing under the
+/// `city`'s own ground (its size), and a slope that is even over a block of cells as one face.
+pub fn spawn_range(commands: &mut Commands, meshes: &mut Assets<Mesh>, look: Handle<crate::textures::Peaks>, g: &Heightfield, offset: Vec3, city: Vec2) {
+    const BLOCK: usize = 8;
+    const PATCH: usize = 184;
+    let (cx, cz) = (g.cell_x(), g.cell_z());
+    let at = |i: usize, j: usize| Vec3::new((i as f32 + 0.5) * cx, g.sample(i as isize, j as isize), (j as f32 + 0.5) * cz) + offset;
+    let hidden = |a: Vec3, b: Vec3| a.x > cx && a.z > cz && b.x < city.x - cx && b.z < city.y - cz;
+    for (pj, pi) in (0..g.rows - 1).step_by(PATCH).flat_map(|j| (0..g.columns - 1).step_by(PATCH).map(move |i| (j, i))) {
+        let mut made = vec![u32::MAX; (PATCH + 1) * (PATCH + 1)];
+        let (mut positions, mut normals, mut indices) = (Vec::new(), Vec::new(), Vec::new());
+        let mut face = |i: usize, j: usize, n: usize, m: usize| {
+            if hidden(at(i, j), at(i + n, j + m)) {
+                return;
+            }
+            let [a, b, c, d] = [(i, j), (i + n, j), (i, j + m), (i + n, j + m)].map(|(i, j)| {
+                let k = &mut made[(j - pj) * (PATCH + 1) + i - pi];
+                if *k == u32::MAX {
+                    *k = positions.len() as u32;
+                    let (ii, jj) = (i as isize, j as isize);
+                    positions.push(at(i, j).to_array());
+                    normals.push(Vec3::new((g.sample(ii - 1, jj) - g.sample(ii + 1, jj)) / (2.0 * cx), 1.0, (g.sample(ii, jj - 1) - g.sample(ii, jj + 1)) / (2.0 * cz)).normalize().to_array());
+                }
+                *k
+            });
+            indices.extend_from_slice(&[a, c, b, b, c, d]);
+        };
+        for (j, i) in (pj..(pj + PATCH).min(g.rows - 1)).step_by(BLOCK).flat_map(|j| (pi..(pi + PATCH).min(g.columns - 1)).step_by(BLOCK).map(move |i| (j, i))) {
+            let (n, m) = (BLOCK.min(g.columns - 1 - i), BLOCK.min(g.rows - 1 - j));
+            let [a, b, c, d] = [(i, j), (i + n, j), (i, j + m), (i + n, j + m)].map(|(i, j)| at(i, j).y);
+            let even = (0..=m).all(|t| (0..=n).all(|s| {
+                let (u, v) = (s as f32 / n as f32, t as f32 / m as f32);
+                ((a + (b - a) * u) * (1.0 - v) + (c + (d - c) * u) * v - at(i + s, j + t).y).abs() < 12.0 // under a pixel from where anyone looks
+            }));
+            if even {
+                face(i, j, n, m);
+            } else {
+                (0..m).for_each(|t| (0..n).for_each(|s| face(i + s, j + t, 1, 1)));
+            }
+        }
+        if indices.is_empty() {
+            continue;
+        }
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+            .with_inserted_indices(Indices::U32(indices));
+        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(look.clone()), bevy::light::NotShadowCaster, Terrain));
+    }
+}
+
 /// What the land is likely to be at (x, z), elevation `y` and `slope`: Phewa, farmed valley floor and terraces,
 /// the dense forest on Pokhara's hills, scrub above the treeline, rock, and snow on the Annapurna peaks.
 fn ground_color(x: f32, z: f32, y: f32, slope: f32, lo: f32) -> [f32; 4] {

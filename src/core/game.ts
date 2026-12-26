@@ -219,7 +219,10 @@ interface Picture {
  */
 async function loadPictures(): Promise<Picture[]> {
   const read = (file: string) => load(`textures/${file}`).then(readPixels);
-  const [surfaces, relief, foliage, rooms] = await Promise.all(['surfaces.webp', 'relief.webp', 'foliage.webp', 'shops.webp'].map(read));
+  const [surfaces, relief, foliage, rooms, peaks] = await Promise.all(['surfaces.webp', 'relief.webp', 'foliage.webp', 'shops.webp', 'range.webp'].map(read));
+  // The snow range: three grey planes, one under another.
+  const third = peaks.height / 3, range = new Uint8Array(peaks.width * third * 4).fill(255);
+  for (let i = 0; i < peaks.width * third; i++) for (let k = 0; k < 3; k++) range[i * 4 + k] = peaks.data[(k * peaks.width * third + i) * 4];
   // Planes of `src` side by side, `planes` wide, into one RGBA image: plane k into channel k, the rest from `fill`.
   const weave = (src: ImageData, planes: number, fill: (out: Uint8Array, i: number) => void) => {
     const w = src.width / planes;
@@ -248,6 +251,7 @@ async function loadPictures(): Promise<Picture[]> {
     { name: 'surfaces', rgba: new Uint8Array(surfaces.data.buffer, surfaces.data.byteOffset, surfaces.data.byteLength), width: surfaces.width, height: surfaces.height },
     { name: 'relief', ...weave(relief, 3, (out, i) => (out[i + 3] = 255)) },
     { name: 'foliage', ...leaves },
+    { name: 'range', rgba: range, width: peaks.width, height: third },
   ];
 }
 

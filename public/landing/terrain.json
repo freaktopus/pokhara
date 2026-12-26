@@ -58,19 +58,19 @@
       "bytes": 81367,
       "skyline": {
         "lon": [
-          83.4,
+          83.5,
           84.4
         ],
         "lat": [
-          27.95,
-          28.8
+          28,
+          28.75
         ],
-        "height": "pokhara-skyline-height.png",
+        "height": "pokhara-skyline-height.webp",
         "heightSize": [
-          512,
-          491
+          720,
+          677
         ],
-        "bytes": 416772
+        "bytes": 260132
       }
     },
     "kathmandu": {

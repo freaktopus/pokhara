@@ -22,10 +22,6 @@ interface Region {
   demWidth: number;
   /** Elevation rounding in metres. Coarse steps vanish at country scale and shrink the file a lot. */
   heightStep?: number;
-  /** Keep each cell's highest sample instead of the average, so distant peaks stay sharp (the game's skyline). */
-  peaks?: boolean;
-  /** A wider, coarser grid around a city for the game's mountain skyline (ADR 0004, 0017). */
-  skyline?: Region;
 }
 
 const COUNTRY: Region = { name: 'nepal', lon: [79.4, 88.85], lat: [25.8, 31.0], demZoom: 10, demWidth: 768, heightStep: 8 };
@@ -39,8 +35,6 @@ const CITIES: Region[] = [
     lat: [28.16, 28.29],
     demZoom: 13,
     demWidth: 256,
-    // Dhaulagiri to Lamjung Himal, about 190 m a sample.
-    skyline: { name: 'pokhara-skyline', lon: [83.4, 84.4], lat: [27.95, 28.8], demZoom: 11, demWidth: 512, peaks: true },
   },
   { name: 'kathmandu', lon: [85.26, 85.4], lat: [27.64, 27.76], demZoom: 13, demWidth: 256 },
 ];
@@ -150,15 +144,15 @@ function reproject(m: Mosaic, region: Region, z: number, width: number, height: 
 }
 
 /** Area-average downsample of a single-channel grid. */
-function downsample(src: Float32Array, sw: number, sh: number, dw: number, dh: number, peaks = false): Float32Array {
+function downsample(src: Float32Array, sw: number, sh: number, dw: number, dh: number): Float32Array {
   const out = new Float32Array(dw * dh);
   for (let j = 0; j < dh; j++) {
     const y0 = Math.floor((j * sh) / dh), y1 = Math.max(y0 + 1, Math.floor(((j + 1) * sh) / dh));
     for (let i = 0; i < dw; i++) {
       const x0 = Math.floor((i * sw) / dw), x1 = Math.max(x0 + 1, Math.floor(((i + 1) * sw) / dw));
-      let sum = 0, top = -Infinity;
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) (sum += src[y * sw + x]), (top = Math.max(top, src[y * sw + x]));
-      out[j * dw + i] = peaks ? top : sum / ((y1 - y0) * (x1 - x0));
+      let sum = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sum += src[y * sw + x];
+      out[j * dw + i] = sum / ((y1 - y0) * (x1 - x0));
     }
   }
   return out;
@@ -187,7 +181,7 @@ async function buildRegion(region: Region) {
   const nativeW = Math.round((tileX(region.lon[1], region.demZoom) - tileX(region.lon[0], region.demZoom)) * 256);
   const nativeH = sizeOf(region, nativeW);
   const [demNative] = reproject(demMosaic, region, region.demZoom, nativeW, nativeH, terrarium);
-  const demMesh = downsample(demNative, nativeW, nativeH, region.demWidth, demHeight, region.peaks);
+  const demMesh = downsample(demNative, nativeW, nativeH, region.demWidth, demHeight);
   await writeHeight(`${OUT}${region.name}-height.png`, demMesh, region.demWidth, demHeight, region.heightStep);
   return { lon: region.lon, lat: region.lat, height: `${region.name}-height.png`, heightSize: [region.demWidth, demHeight] };
 }
@@ -267,10 +261,12 @@ const features = 'nepal-features.json'; // from build-features.ts
 const context = await buildRegion(CONTEXT);
 const country = { ...countryFiles, features, bytes: bytes(countryFiles.height, countryFiles.mask, features, context.height) };
 const cities: Record<string, unknown> = {};
+// The mountain skyline round Pokhara (ADR 0004, 0017) is build-range.ts's.
+const before = existsSync(`${OUT}terrain.json`) ? JSON.parse(readFileSync(`${OUT}terrain.json`, 'utf8')).cities : {};
 for (const city of CITIES) {
   const files = await buildRegion(city);
-  const skyline = city.skyline && (await buildRegion(city.skyline));
-  cities[city.name] = { ...files, bytes: bytes(files.height), ...(skyline && { skyline: { ...skyline, bytes: bytes(skyline.height) } }) };
+  const skyline = before[city.name]?.skyline;
+  cities[city.name] = { ...files, bytes: bytes(files.height), ...(skyline && { skyline }) };
 }
 writeFileSync(
   `${OUT}terrain.json`,

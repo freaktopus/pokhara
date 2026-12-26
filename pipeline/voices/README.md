@@ -26,7 +26,8 @@ eka/venv/bin/python pipeline/voices/characters.py --who maya   # or a role such 
 ## The host
 
 [`content/host.json`](../../content/host.json) holds what the host says: the welcome after Play, the map of Nepal and the
-ride's big moments (`src/core/host.ts`). Render it like the rest, with `--who host`.
+ride's big moments (`src/core/host.ts`). Render it like the rest, with `--who host`. It is Eka's sample voice
+untouched, at its full 44.1 kHz and 96 kbps.
 
 ## Adding a line
 

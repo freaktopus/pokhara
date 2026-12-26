@@ -1,6 +1,6 @@
 {
   "_about": "What the host says: the voice that welcomes the player and speaks at big moments, on the landing page and in the ride (src/core/host.ts). Rendered like voices.json by pipeline/voices/characters.py --who host, with Eka, Ampixa's Nepali TTS, into public/voices/<id>.mp3. on: what sets a line off; several lines with the same `on` are said one after another for welcome, and one of them at random for the rest. Keep lines short, warm, fit for all ages, free of brands. The Nepali needs a native speaker's review.",
-  "voice": { "pitch": 0.97, "size": 1, "length": 1.03 },
+  "voice": { "pitch": 1, "size": 1, "length": 1 },
   "lines": [
     { "id": "host-welcome-1", "on": "welcome", "ne": "नमस्ते! पोखरामा स्वागत छ।", "en": "Namaste! Welcome to Pokhara." },
     { "id": "host-welcome-2", "on": "welcome", "ne": "ताल, हिमाल, अनि चिसो हावा, सबै तपाईंकै हो।", "en": "The lake, the mountains, the cool breeze: it's all yours." },

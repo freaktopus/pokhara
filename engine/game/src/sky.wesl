@@ -25,8 +25,10 @@ struct Corner {
 fn vertex(@location(0) position: vec3<f32>) -> Corner {
     var out: Corner;
     out.position = vec4<f32>(position.xy, 0.0, 1.0); // as far as depth goes
-    let near = view.world_from_clip * vec4<f32>(position.xy, 1.0, 1.0);
-    out.ray = near.xyz / near.w - view.world_position;
+    // By way of the view's own space: a point just before the lens, kilometres from the world's middle, is only good to a
+    // millimetre, and the whole sky trembled by it as the camera moved.
+    let near = view.view_from_clip * vec4<f32>(position.xy, 1.0, 1.0);
+    out.ray = (view.world_from_view * vec4<f32>(near.xyz / near.w, 0.0)).xyz;
     return out;
 }
 

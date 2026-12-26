@@ -36,15 +36,19 @@ pub fn load_landmarks(ids: &str, data: Vec<f32>) {
 /// For the story, screenshots and tests: holds the camera at `[x, y, z, at_x, at_y, at_z]` (the ground's metres) looking
 /// at the second point; anything else lets it follow the player again. Two more numbers, each 0 or 1, say whether
 /// the first and the second point are metres from the player instead: a camera that goes along, or turns with them.
+/// A ninth is the lens: how many degrees it sees from top to bottom (the player's own sees 55).
 #[wasm_bindgen]
 pub fn look(view: Vec<f32>) {
     *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = match *view {
-        [a, b, c, d, e, f] => Some([a, b, c, d, e, f, 0.0, 0.0]),
+        [a, b, c, d, e, f] => Some([a, b, c, d, e, f, 0.0, 0.0, VIEW]),
+        [a, b, c, d, e, f, g, h] => Some([a, b, c, d, e, f, g, h, VIEW]),
         _ => view.try_into().ok(),
     };
 }
 
-static LOOK: Mutex<Option<[f32; 8]>> = Mutex::new(None);
+static LOOK: Mutex<Option<[f32; 9]>> = Mutex::new(None);
+
+const VIEW: f32 = 55.0;
 
 /// One landmark from the page: its id, place, bearing and outline (in the ground's metres).
 struct Place {
@@ -285,10 +289,13 @@ pub(crate) fn held(me: Vec3) -> Option<P> {
 }
 
 /// Holds the camera where `look` put it, after the chase camera has moved.
-pub(crate) fn hold_camera(shown: Res<crate::between::Shown>, mut camera: Query<&mut Transform, With<crate::FollowCamera>>) {
+pub(crate) fn hold_camera(shown: Res<crate::between::Shown>, mut camera: Query<(&mut Transform, &mut Projection), With<crate::FollowCamera>>) {
     let Some(v) = *LOOK.lock().unwrap_or_else(|e| e.into_inner()) else { return };
-    for mut t in &mut camera {
+    for (mut t, mut lens) in &mut camera {
         let me = shown.player.pos;
         *t = Transform::from_translation(Vec3::new(v[0], v[1], v[2]) + me * v[6]).looking_at(Vec3::new(v[3], v[4], v[5]) + me * v[7], Vec3::Y);
+        if let Projection::Perspective(l) = &mut *lens {
+            l.fov = v[8].clamp(5.0, 100.0).to_radians();
+        }
     }
 }
