@@ -68,6 +68,9 @@ const AIR: f32 = 0.45;
 const NERVE: f32 = 0.82;
 /// The share of the grip a turn uses.
 const EDGE: f32 = 0.9;
+/// How many times tighter it turns than its lean alone would take it: true to life, a corner in town took longer than
+/// a player at a keyboard will wait.
+pub const CARVE: f32 = 1.6;
 /// The handlebar's lock, radians.
 pub const LOCK: f32 = 0.62;
 /// Walking it backwards with the feet, m/s, and how long the brake is held at a stand before that starts.
@@ -122,6 +125,9 @@ pub struct Scooter {
     loose: f32,
     /// The pull or the braking of the last tick, m/s².
     accel: f32,
+    /// What is left of a knock from another vehicle: sideways, m/s to the left, and round, rad/s.
+    shoved: f32,
+    spun: f32,
 }
 
 impl Scooter {
@@ -151,9 +157,16 @@ impl Scooter {
             tread: 0.0,
             loose: 0.0,
             accel: 0.0,
+            shoved: 0.0,
+            spun: 0.0,
         };
         s.raise(0.0, ground);
         s
+    }
+
+    /// How fast its lean turns it, rad/s, positive to the left.
+    pub fn turning(&self) -> f32 {
+        if self.speed > 1.0 { CARVE * GRAVITY * self.lean.tan() / self.speed } else { 0.0 }
     }
 
     /// The direction it points on the ground plane, as (x, z).
@@ -197,6 +210,17 @@ impl Scooter {
     pub fn clearance(&self) -> f32 {
         let foot = |k: usize, s: &Spring| self.wheels[k].body + self.wheels[k].dip(s) - self.wheels[k].wheel;
         ((foot(0, &self.build.fork) + foot(1, &self.build.shock)) / 2.0).max(0.0)
+    }
+
+    /// Another vehicle ran into it, or it into one: now it is at `at`, going `vel` over the ground and turning at `spin`.
+    /// The rider's feet catch it.
+    pub fn knocked(&mut self, at: P, vel: P, spin: f32) {
+        let (fx, fz) = self.forward();
+        (self.x, self.z, self.speed) = (at[0], at[1], vel[0] * fx + vel[1] * fz);
+        let shoved = vel[0] * fz - vel[1] * fx;
+        self.lean_rate -= (shoved - self.shoved).clamp(-5.0, 5.0) * 0.5;
+        (self.shoved, self.spun) = (shoved.clamp(-8.0, 8.0), (self.spun + spin).clamp(-3.0, 3.0));
+        self.straighten();
     }
 
     /// Ends a slide: a wall took it.
@@ -322,13 +346,13 @@ impl Scooter {
         // ground will hold. It leans over on its own time, slower the faster the wheels spin.
         let grip = front.grip.min(rear.grip);
         let tightest = LOCK.tan() / BASE;
-        let ask = steer * (v * v * tightest).min(GRAVITY * b.deepest.min(EDGE * grip));
+        let ask = steer * (v * v * tightest / CARVE).min(GRAVITY * b.deepest.min(EDGE * grip));
         let mut aim = (ask / GRAVITY).atan() * self.speed.signum();
         if self.still > 0.25 {
             aim = 0.05; // the left foot is down
         }
         if weight > 0.0 {
-            let quick = (8.2 - 0.13 * v.min(20.0)) * b.quick;
+            let quick = (12.0 - 0.15 * v.min(20.0)) * b.quick;
             self.lean_rate += ((aim - self.lean) * quick * quick - 1.7 * quick * self.lean_rate) * dt;
         } else {
             self.lean_rate *= 1.0 - ease(dt, 2.0);
@@ -343,8 +367,7 @@ impl Scooter {
         let walking = 1.0 - smooth((v - 1.0) / 3.0);
         let mut turn = walking * self.speed * self.bar.tan() / BASE;
         if weight > 0.0 && self.still == 0.0 {
-            // Tipping it in swings the front wheel the other way first.
-            turn += (1.0 - walking) * (turning / v.max(1.0) - 0.07 * self.lean_rate * (v / 8.0).min(1.0));
+            turn += (1.0 - walking) * CARVE * turning / v.max(1.0);
         }
         let steady = (BASE * turn / v.max(1.5)).atan();
         let bar = (walking * steer * LOCK + (1.0 - walking) * (1.4 * steady - 0.05 * self.lean_rate - self.drift)).clamp(-LOCK, LOCK);
@@ -369,6 +392,13 @@ impl Scooter {
         let way = self.heading - self.drift;
         self.x -= way.sin() * self.speed * level * dt;
         self.z -= way.cos() * self.speed * level * dt;
+        if self.shoved != 0.0 || self.spun != 0.0 {
+            let (fx, fz) = self.forward();
+            (self.x, self.z) = (self.x + fz * self.shoved * dt, self.z - fx * self.shoved * dt);
+            self.heading += self.spun * dt;
+            let rubbed = |v: f32, by: f32| v.signum() * (v.abs() - by * dt).max(0.0);
+            (self.shoved, self.spun) = (rubbed(self.shoved, 7.0), rubbed(self.spun, 6.0));
+        }
         for (s, t) in self.spin.iter_mut().zip([self.speed, self.tread]) {
             *s = (*s + t / WHEEL * dt).rem_euclid(TAU);
         }
@@ -489,7 +519,7 @@ mod tests {
             ride(&mut s, steer, 0.2, &road());
             let rate = (s.heading - h) / 0.2;
             let radius = v / rate;
-            let ideal = v * v / (9.81 * s.lean.tan());
+            let ideal = v * v / (CARVE * 9.81 * s.lean.tan());
             assert!((radius / ideal - 1.0).abs() < 0.08, "at {v} m/s leaning {} it turns in {radius} m, not {ideal}", s.lean);
         }
     }
@@ -499,10 +529,10 @@ mod tests {
         let mut s = at_speed(13.0);
         let left = Controls { steer: 1.0, throttle: 0.4, brake: 0.0 };
         ride(&mut s, left, 0.1, &road());
-        assert!(s.heading < 0.0 && s.bar < 0.0 && s.lean > 0.0, "first the bars go the other way: {s:?}");
+        assert!(s.heading >= 0.0 && s.bar < 0.0 && s.lean > 0.0, "first the bars go the other way, and it never does: {s:?}");
         assert!(s.lean < 0.35, "it can't snap over: {}", s.lean);
         ride(&mut s, left, 0.7, &road());
-        assert!(s.lean > 0.6 && s.heading > 0.15, "then it is over and turning: {} {}", s.lean, s.heading);
+        assert!(s.lean > 0.6 && s.heading > 0.5, "then it is over and turning: {} {}", s.lean, s.heading);
         ride(&mut s, Controls { throttle: 0.4, ..Default::default() }, 1.2, &road());
         assert!(s.lean.abs() < 0.04, "and stands up again: {}", s.lean);
     }
@@ -672,6 +702,17 @@ mod tests {
         assert_eq!(run(60.0), run(60.0));
         let (a, b) = (run(60.0), run(120.0));
         assert!((a.x - b.x).hypot(a.z - b.z) < 1.5, "{} {} or {} {}", a.x, a.z, b.x, b.z);
+    }
+
+    #[test]
+    fn a_knock_shoves_it_aside_turns_it_and_is_soon_over() {
+        let mut s = at_speed(8.0);
+        s.knocked([2000.0, 2000.0], [-3.0, -4.0], 1.5); // north and to its left (west)
+        assert!((s.speed - 4.0).abs() < 1e-4);
+        ride(&mut s, Controls::default(), 1.0, &road());
+        assert!(s.x < 1999.3 && s.heading > 0.1, "shoved to {} and turned {}", s.x, s.heading);
+        assert_eq!((s.shoved, s.spun), (0.0, 0.0));
+        assert!(s.lean.abs() < 0.5, "and the rider holds it up: {}", s.lean);
     }
 
     /// `k2-engine test` prints these; nothing to check.

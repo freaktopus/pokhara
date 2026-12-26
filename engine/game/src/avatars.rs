@@ -17,6 +17,8 @@ use crate::boats::{Kit, Rowing};
 use crate::figure::{self, Cast, Wardrobe};
 use crate::foot::{Body, Gesture, Paved};
 use crate::hear::{self, Sounding};
+use saptara_sim::swim;
+
 use crate::paraglide::{self, SailMaterial};
 use crate::rides::Kind;
 use crate::vehicles::{self, PlaneBody, Skyline};
@@ -204,7 +206,7 @@ fn draw(
     player: Res<Player>,
     ground: Option<Res<Ground>>,
     sky: Option<Res<Skyline>>,
-    paved: Option<Res<Paved>>,
+    (paved, under): (Option<Res<Paved>>, Option<Res<crate::feel::Under>>),
     (boats, wings, mut sails): (Option<Res<Kit>>, Option<Res<paraglide::Kit>>, ResMut<Assets<SailMaterial>>),
     (cast, wardrobe, rides, chautaris, eye): (Res<Cast>, Res<Wardrobe>, Res<crate::rides::Rides>, Option<Res<crate::landmarks::Chautaris>>, Query<&GlobalTransform, With<FollowCamera>>),
     mut others: ResMut<Others>,
@@ -230,7 +232,12 @@ fn draw(
         let lift = if matches!(v, 0 | 1 | 3) { paved.as_ref().map_or(0.0, |p| p.0.lift([s.x, s.z])) } else { 0.0 };
         let mut at = Vec3::new(s.x, if v == 2 || v > 3 { s.y } else { ground.0.stand_at(s.x, s.z, lift) }, s.z);
         // A jump shows as their own y rising over the ground; small differences (a kerb eased differently) don't.
-        let up = if v == 3 { ((s.y - at.y - 0.15) * 1.45).clamp(0.0, 2.0) } else { 0.0 };
+        let lake = if v == 3 { under.as_ref().and_then(|l| l.0.bed([s.x, s.z], &ground.0)) } else { None };
+        let swims = lake.is_some_and(|(_, depth)| depth > swim::STAND);
+        if let Some((bed, _)) = lake {
+            at.y = if swims { s.y } else { bed };
+        }
+        let up = if v == 3 && lake.is_none() { ((s.y - at.y - 0.15) * 1.45).clamp(0.0, 2.0) } else { 0.0 };
         at.y += up;
         x.shown = (at.distance(player.pos) < SHOW[if v == 5 { 2 } else { v.min(3) }]).then_some(Seen { y: at.y, ..s });
         if x.shown.is_some() && matches!(v, 0 | 1 | 3) {
@@ -257,7 +264,11 @@ fn draw(
         }
         let standing = drawn(3) || (x.shown.is_some() && v > 5);
         show(x.body.root, standing);
-        if standing {
+        if standing && swims {
+            let prone = (s.speed / 0.8).clamp(0.0, 1.0);
+            let stroke = (real.elapsed_secs_f64() * f64::from(0.35 + 0.3 * prone) + f64::from(x.id % 7) * 0.31).fract() as f32;
+            crate::foot::afloat(&x.body, &swim::pose(stroke, prone), prone, 0.0, at, s.heading, &mut parts);
+        } else if standing {
             let mut pose = x.gait.pose(if v == 3 { s.speed } else { 0.0 }, s.emote, time.delta_secs());
             // The place's own people turn their head to whoever looks at them from close by; the eyes do the rest.
             if (x.id >= NAMED || figure::waits(x.id)) && let Ok(eye) = eye.single() {
@@ -315,7 +326,8 @@ fn draw(
                         copy(&mut commands, *plane, place, Visibility::Inherited)
                     } else {
                         let e = commands.spawn((place, Visibility::Inherited)).id();
-                        crate::rides::dress(&mut commands, &rides, e, crate::rides::machine(x.machines, k == 1));
+                        let kind = crate::rides::machine(x.machines, k == 1);
+                        crate::rides::dress(&mut commands, &rides, e, kind, crate::rides::own_look(kind));
                         e
                     };
                     if k == 0 {

@@ -9,32 +9,34 @@ use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
 use crate::collide::Walls;
+use crate::crash::{Body, FALLEN, LYING, TOPPLES, TYRES, meet, topple};
+use crate::people::angle_to;
 use crate::seed::hash;
 
 pub type P = [f32; 2];
 
-/// Vehicles standing empty where someone left them, if any: where, and of what size.
-pub type Parked = [Option<(P, Class)>; 2];
+/// Vehicles standing empty where someone left them: where, and of what size.
+pub type Parked<'a> = &'a [(P, Class)];
 
-fn add(a: P, b: P) -> P {
+pub(crate) fn add(a: P, b: P) -> P {
     [a[0] + b[0], a[1] + b[1]]
 }
-fn sub(a: P, b: P) -> P {
+pub(crate) fn sub(a: P, b: P) -> P {
     [a[0] - b[0], a[1] - b[1]]
 }
-fn mul(a: P, k: f32) -> P {
+pub(crate) fn mul(a: P, k: f32) -> P {
     [a[0] * k, a[1] * k]
 }
-fn dot(a: P, b: P) -> f32 {
+pub(crate) fn dot(a: P, b: P) -> f32 {
     a[0] * b[0] + a[1] * b[1]
 }
-fn dist(a: P, b: P) -> f32 {
+pub(crate) fn dist(a: P, b: P) -> f32 {
     sub(a, b)[0].hypot(sub(a, b)[1])
 }
-fn lerp(a: P, b: P, t: f32) -> P {
+pub(crate) fn lerp(a: P, b: P, t: f32) -> P {
     add(a, mul(sub(b, a), t))
 }
-fn unit(a: P) -> P {
+pub(crate) fn unit(a: P) -> P {
     let l = a[0].hypot(a[1]);
     if l > 1e-6 { mul(a, 1.0 / l) } else { [0.0, -1.0] }
 }
@@ -464,6 +466,20 @@ impl Class {
         }
     }
 
+    /// Weight with whoever is in it, kilos.
+    pub fn mass(self) -> f32 {
+        match self {
+            Class::Scooter => 185.0,
+            Class::Motorbike => 230.0,
+            Class::Hatchback | Class::Taxi => 1050.0,
+            Class::Microbus => 2100.0,
+            Class::Minibus => 5200.0,
+            Class::Tempo => 1300.0,
+            Class::CityBus => 9500.0,
+            Class::Tipper => 9000.0,
+        }
+    }
+
     pub fn two_wheeled(self) -> bool {
         matches!(self, Class::Scooter | Class::Motorbike)
     }
@@ -519,12 +535,61 @@ pub struct Agent {
     /// People: how far off their way they are walking round something, and how far to its left they want to be, metres.
     round: P,
     want: f32,
+    /// Vehicles: how far a knock has moved and turned it off its place in the lane (`at` and `heading` include it), and
+    /// how far a two-wheeler lies on its side, radians, positive to its left.
+    pub adrift: P,
+    pub askew: f32,
+    pub fall: f32,
+    jolt: Jolt,
+}
+
+/// What a knock leaves a vehicle with, from the hit until it is back in its lane.
+#[derive(Clone, Copy, Debug, Default)]
+struct Jolt {
+    /// Off its lane: sliding, standing stunned or driving back to it. Then `at` leads and `s` follows.
+    on: bool,
+    /// Sliding this fast, m/s and rad/s.
+    vel: P,
+    spin: f32,
+    /// Which way a two-wheeler went over, 1 left or -1 right.
+    side: f32,
+    /// Seconds it still stands once it has come to rest.
+    dazed: f32,
+    /// Metres left to reverse, and how long it has been held up, seconds.
+    back: f32,
+    held: f32,
+    /// How long it has been trying to get back, seconds.
+    lost: f32,
 }
 
 impl Agent {
     /// Where a person stands, stepped aside or gone round something or not.
     pub fn stands(&self) -> P {
         add(add(self.at, self.aside), self.round)
+    }
+
+    /// A vehicle as a solid body, with its true velocity.
+    fn body(&self) -> Body {
+        let (len, wide) = self.class.size();
+        let (vel, spin) = if self.jolt.dazed > 0.0 { (self.jolt.vel, self.jolt.spin) } else { (mul(facing(self.heading), self.speed * self.way()), self.speed * self.bend) };
+        Body { at: self.at, heading: self.heading, vel, spin, mass: self.class.mass(), half: [len / 2.0, wide / 2.0] }
+    }
+
+    /// 1 driving forward, -1 reversing.
+    fn way(&self) -> f32 {
+        if self.jolt.back > 0.0 { -1.0 } else { 1.0 }
+    }
+
+    /// Whether a vehicle is too far off its place in the lane to just drive on.
+    fn off_lane(&self) -> bool {
+        self.adrift[0].hypot(self.adrift[1]) > 0.3 || self.askew.abs() > 0.12
+    }
+
+    /// Moves a vehicle off its place in the lane to `at`, `heading`.
+    fn shove(&mut self, at: P, heading: f32) {
+        self.adrift = add(self.adrift, sub(at, self.at));
+        self.askew += heading - self.heading;
+        (self.at, self.heading) = (at, heading);
     }
 }
 
@@ -534,6 +599,49 @@ pub struct Street<'a> {
     pub walls: Option<&'a Walls>,
     pub things: &'a [(P, f32)],
 }
+
+/// Something that people keep out of the way of: where it is, the way it goes, how fast, how far from the middle of
+/// its way they stand to let it by, and how far ahead of its middle its front is.
+#[derive(Clone, Copy)]
+struct Threat {
+    at: P,
+    way: P,
+    speed: f32,
+    room: f32,
+    nose: f32,
+}
+
+impl Threat {
+    /// How far ahead of it and to its left `p` is, if that is in its way within the next moments.
+    fn meets(&self, p: P) -> Option<(f32, f32)> {
+        /// How long before it comes people move, seconds.
+        const NOTICE: f32 = 1.6;
+        let rel = sub(p, self.at);
+        let (ahead, side) = (dot(rel, self.way), dot(rel, left(self.way)));
+        (ahead > -self.nose - 0.5 && ahead < self.nose + 1.0 + self.speed * NOTICE && side.abs() < self.room).then_some((ahead, side))
+    }
+
+    /// A vehicle that has been knocked off its lane, sliding, driving or standing.
+    fn of(a: &Agent) -> Self {
+        let b = a.body();
+        let speed = b.vel[0].hypot(b.vel[1]);
+        let way = if speed > 0.0 { unit(b.vel) } else { facing(b.heading) };
+        Threat { at: b.at, way, speed, room: b.extent(left(way)) + 0.6, nose: b.extent(way) }
+    }
+}
+
+/// A knock harder than this throws a vehicle off its lane, m/s; it then stands stunned this long, a fallen two-wheeler
+/// lies this long and is picked up in a second more, seconds.
+const KNOCK: f32 = 0.8;
+const STUNNED: f32 = 2.5;
+const DOWN: f32 = 4.0;
+/// Further off its lane than this, metres, or this long about getting back, seconds, a vehicle is given up once it is
+/// far enough from the player, metres.
+const ASTRAY: f32 = 12.0;
+const GIVE_UP: f32 = 20.0;
+const UNSEEN: f32 = 60.0;
+/// No two vehicles touch with their middles further apart than this, metres.
+const TOUCH: f32 = 12.0;
 
 /// Vehicles stop this far behind the one ahead, and keep this many seconds of headway when moving.
 pub const MIN_GAP: f32 = 2.0;
@@ -560,6 +668,8 @@ const GROUPS: [usize; 8] = [3, 2, 4, 2, 3, 2, 4, 3];
 pub struct Traffic {
     pub vehicles: Vec<Agent>,
     pub walkers: Vec<Agent>,
+    /// How many of the vehicles are about; the rest stay away.
+    pub most: usize,
     seed: i32,
     ticks: i32,
     last: Option<P>,
@@ -575,7 +685,7 @@ pub struct Traffic {
 
 impl Traffic {
     pub fn new(vehicles: usize, walkers: usize, seed: i32) -> Self {
-        let vehicles = (0..vehicles as i32)
+        let vehicles: Vec<Agent> = (0..vehicles as i32)
             .map(|i| {
                 let mut t = hash(i, 0, seed);
                 let class = MIX.iter().find(|(_, p)| {
@@ -586,7 +696,7 @@ impl Traffic {
             })
             .collect();
         let walkers = (0..walkers as i32).map(|i| Agent { pace: 1.05 + 0.45 * hash(i, 3, seed), side: 0.5 + 1.5 * hash(i, 4, seed), ..Default::default() }).collect();
-        Traffic { vehicles, walkers, seed, ticks: 0, last: None, crossers: Vec::with_capacity(128), blockers: Vec::with_capacity(16), set: None, shot: [0.0; 2] }
+        Traffic { most: vehicles.len(), vehicles, walkers, seed, ticks: 0, last: None, crossers: Vec::with_capacity(128), blockers: Vec::with_capacity(16), set: None, shot: [0.0; 2] }
     }
 
     /// Whether walker `i` is one of a group standing about, which never changes.
@@ -630,7 +740,8 @@ impl Traffic {
         let moving = speed.abs() > 3.0;
         let behind = |a: &Agent, far: f32| moving && dist(a.at, player) > far && dot(sub(a.at, player), look) < 0.0;
         let mut budget = if jumped { usize::MAX } else { 2 };
-        for i in 0..self.vehicles.len() {
+        self.vehicles.iter_mut().skip(self.most).for_each(|a| a.active = false);
+        for i in 0..self.vehicles.len().min(self.most) {
             let a = &self.vehicles[i];
             if (jumped || !a.active || dist(a.at, player) > VEHICLE_REACH || behind(a, 170.0)) && budget > 0 {
                 budget -= 1;
@@ -662,28 +773,22 @@ impl Traffic {
     /// time left they are simply quicker.
     // shortcut: they don't look for house walls behind them (at most `ROOM` metres), needs `Walls` here if it shows.
     fn step_aside(&mut self, player: P, heading: f32, speed: f32, dt: f32) {
-        /// Metres from the middle of the vehicle's way to where they stand to let it by, and how long before, seconds.
-        const ROOM: f32 = 1.7;
-        const NOTICE: f32 = 1.6;
         let way = facing(if speed < 0.0 { heading + PI } else { heading });
-        let v = speed.abs();
+        let me = (speed.abs() > 2.5).then_some(Threat { at: player, way, speed: speed.abs(), room: 1.7, nose: 2.5 });
+        let vehicles = &self.vehicles;
+        let threat = |p: P| me.into_iter().chain(vehicles.iter().filter(|a| a.active && a.jolt.on).map(Threat::of)).find_map(|t| t.meets(p).map(|m| (t, m)));
         for a in self.walkers.iter_mut().filter(|a| a.active) {
-            let rel = sub(a.stands(), player);
-            let (ahead, side) = (dot(rel, way), dot(rel, left(way)));
-            let coming = v > 2.5 && ahead > -3.0 && ahead < 3.5 + v * NOTICE && side.abs() < ROOM;
             let was = a.aside;
-            if coming {
+            if let Some((t, (ahead, side))) = threat(a.stands()) {
                 // To the side they are on already, in what time there is.
-                let need = ROOM - side.abs();
-                let quick = (need / ((ahead - 2.5) / v - 0.3).max(0.12)).clamp(1.4, 9.0);
+                let need = t.room - side.abs();
+                let quick = (need / ((ahead - t.nose) / t.speed.max(1.5) - 0.3).max(0.12)).clamp(1.4, 9.0);
                 let go = (quick * dt).min(need) * if side < 0.0 { -1.0 } else { 1.0 };
-                a.aside = add(a.aside, mul(left(way), go));
+                a.aside = add(a.aside, mul(left(t.way), go));
             } else {
                 let far = a.aside[0].hypot(a.aside[1]);
                 // Not back into its way while it is still going by.
-                let back = add(sub(a.at, player), mul(a.aside, 0.8));
-                let clear = v <= 2.5 || dot(back, way) < -3.0 || dot(back, way) > 3.5 + v * NOTICE || dot(back, left(way)).abs() > ROOM;
-                if far > 0.0 && clear {
+                if far > 0.0 && threat(add(a.at, mul(a.aside, 0.8))).is_none() {
                     a.aside = mul(a.aside, 1.0 - (1.1 * dt / far).min(1.0));
                 }
             }
@@ -755,6 +860,10 @@ impl Traffic {
             if !self.vehicles[i].active {
                 continue;
             }
+            if self.vehicles[i].jolt.on {
+                self.rejoin(g, i, players, parked, dt);
+                continue;
+            }
             let (aside, held) = self.round(g, i, parked);
             let gap = self.gap(g, i, players).min(held);
             let seed = self.seed;
@@ -771,23 +880,23 @@ impl Traffic {
             a.speed = (a.speed + (target - a.speed).clamp(-HARD_BRAKING * dt, accel * dt)).max(0.0);
             a.s += a.speed * dt;
             a.odo += a.speed * dt;
-            if a.s >= here {
-                a.s -= here;
-                a.turns += 1;
-                a.route = Route { prev: Some(a.route.lane), lane: a.route.next, next: g.choose(a.route.next, hash(i as i32, a.turns, seed)) };
-            }
+            onward(g, a, i, seed);
             // Steers out, and back in, as it rolls: a gentler angle the faster it goes.
             let (go, most) = (a.speed * dt, 0.6 / (1.0 + a.speed * 0.15));
             a.veer += (((aside - a.dodge) * 0.8).clamp(-most, most) - a.veer) * (go * 1.6).min(1.0);
             a.dodge += a.veer * go;
             let offs = vehicle_offs(a.class, a.side).map(|o| o - a.dodge);
-            a.off = offs[(g.kind(a.route.lane).clamp(1, 3) - 1) as usize];
             let was = a.heading;
             (a.at, a.heading) = g.pose(&a.route, a.s, offs, ROUND_DRIVE);
-            a.heading -= a.veer.atan();
-            if a.speed * dt > 1e-3 {
-                let turn = (a.heading - was + PI).rem_euclid(TAU) - PI;
-                a.bend += (turn / (a.speed * dt) - a.bend) * 0.2;
+            // What little is left of a knock goes as it rolls.
+            let far = a.adrift[0].hypot(a.adrift[1]);
+            a.adrift = if far > go * 0.1 { mul(a.adrift, 1.0 - go * 0.1 / far) } else { [0.0; 2] };
+            a.askew -= a.askew.clamp(-go * 0.05, go * 0.05);
+            a.off = offs[(g.kind(a.route.lane).clamp(1, 3) - 1) as usize] + dot(a.adrift, left(facing(a.heading)));
+            a.at = add(a.at, a.adrift);
+            a.heading += a.askew - a.veer.atan();
+            if go > 1e-3 {
+                a.bend += (angle_to(was, a.heading) / go - a.bend) * 0.2;
             }
         }
 
@@ -856,6 +965,11 @@ impl Traffic {
             if j == i || !o.active {
                 continue;
             }
+            if o.jolt.on {
+                // Knocked about, anywhere on the road: they wait well back, so that it has room to turn.
+                gap = gap.min(free(&me.body(), &o.body(), 1.0, 0.3) - 3.0);
+                continue;
+            }
             let ahead = if o.route.lane == me.route.lane {
                 o.s - me.s
             } else if o.route.lane == me.route.next {
@@ -903,7 +1017,7 @@ impl Traffic {
         let (len, wide) = me.class.size();
         let f = facing(me.heading + me.veer.atan()); // along the road, however it is steered
         let (mut aside, mut held) = (0.0f32, f32::INFINITY);
-        for (p, class) in parked.into_iter().flatten() {
+        for &(p, class) in parked {
             let (l, w) = class.size();
             let rel = sub(p, me.at);
             let (ahead, past) = (dot(rel, f), (len + l) / 2.0 + 1.0);
@@ -936,6 +1050,176 @@ impl Traffic {
         (aside, held)
     }
 
+    /// A vehicle knocked off its lane: finds its place along it again and, once it is over the shock, drives back to it
+    /// the way it can steer, reversing when something is in front of it.
+    fn rejoin(&mut self, g: &Graph, i: usize, players: &[P], parked: Parked, dt: f32) {
+        let a = &self.vehicles[i];
+        let (me, way) = (a.body(), a.way());
+        let others = self.vehicles.iter().enumerate().filter(|(j, o)| *j != i && o.active).map(|(_, o)| o.body());
+        // Which way these stand isn't known: as if along its own way.
+        let left_here = parked.iter().map(|&(at, c)| Body { at, half: [c.size().0 / 2.0, c.size().1 / 2.0], ..me });
+        let people = players.iter().map(|&at| Body { at, half: [1.9, 0.9], ..me });
+        let room = others.chain(left_here).chain(people).map(|o| free(&me, &o, way, 0.0)).fold(f32::INFINITY, f32::min);
+        let seed = self.seed;
+        let a = &mut self.vehicles[i];
+        let offs = vehicle_offs(a.class, a.side);
+        (a.dodge, a.veer) = (0.0, 0.0);
+        if a.jolt.dazed > 0.0 {
+            (a.speed, a.bend) = (0.0, 0.0);
+        } else {
+            let most = if way < 0.0 { (4.0 * a.jolt.back).sqrt().min(1.8) } else { 3.5 };
+            let target = most.min((4.0 * (room - 0.5).max(0.0)).sqrt());
+            a.speed = (a.speed + (target - a.speed).clamp(-HARD_BRAKING * dt, a.class.pace().1 * dt)).max(0.0);
+            let go = a.speed * dt;
+            let len = a.class.size().0;
+            let aim = g.point(&a.route, a.s + 5.0 + len / 2.0, offs, ROUND_DRIVE);
+            let tight = go / (1.5 + len);
+            let turn = angle_to(a.heading, heading(sub(aim, a.at))).clamp(-tight, tight);
+            a.shove(add(a.at, mul(facing(a.heading + turn), go * way)), a.heading + turn);
+            a.odo += go * way;
+            if go > 1e-3 {
+                a.bend += (turn / go - a.bend) * 0.2;
+            }
+            a.jolt.held = if room < 0.8 && a.speed < 0.2 { a.jolt.held + dt } else { 0.0 };
+            if way < 0.0 {
+                a.jolt.back -= go;
+                if a.jolt.back < 0.02 || a.jolt.held > 0.5 {
+                    (a.jolt.back, a.jolt.held, a.speed) = (0.0, 0.0, 0.0);
+                }
+            } else if a.jolt.held > 1.2 {
+                (a.jolt.back, a.jolt.held, a.speed) = (3.0, 0.0, 0.0);
+            }
+        }
+        let (p, h) = g.pose(&a.route, a.s, offs, ROUND_DRIVE);
+        a.s = (a.s + dot(sub(a.at, p), facing(h)).clamp(-1.0, 1.0)).max(0.0);
+        onward(g, a, i, seed);
+        let (p, h) = g.pose(&a.route, a.s, offs, ROUND_DRIVE);
+        (a.adrift, a.askew) = (sub(a.at, p), angle_to(h, a.heading));
+        a.off = offs[(g.kind(a.route.lane).clamp(1, 3) - 1) as usize] + dot(a.adrift, left(facing(h)));
+        a.jolt.on = a.jolt.dazed > 0.0 || a.jolt.back > 0.0 || a.off_lane();
+    }
+
+    /// The knocked ones after `step`: they slide to rest, out of the `walls` and into whoever is in their way, get over
+    /// it, and are given up when they can't get back and the `player` is far off.
+    pub fn wreck(&mut self, walls: Option<&Walls>, player: P, dt: f32) {
+        for a in self.vehicles.iter_mut().filter(|a| a.active && a.jolt.on) {
+            let mut b = a.body();
+            if a.jolt.dazed > 0.0 {
+                if a.jolt.side != 0.0 && a.jolt.dazed > 1.0 {
+                    a.fall = topple(a.fall, a.jolt.side, dt);
+                }
+                if b.vel != [0.0; 2] || b.spin != 0.0 {
+                    b.skid(if a.jolt.side == 0.0 { TYRES } else { LYING }, walls, dt);
+                    a.shove(b.at, b.heading);
+                    (a.jolt.vel, a.jolt.spin) = (b.vel, b.spin);
+                    continue;
+                }
+                a.jolt.dazed = (a.jolt.dazed - dt).max(0.0);
+                if a.jolt.dazed < 1.0 {
+                    a.fall = a.jolt.side * FALLEN * smooth(a.jolt.dazed);
+                }
+                if a.jolt.dazed == 0.0 {
+                    a.jolt.side = 0.0;
+                }
+            } else {
+                a.jolt.lost += dt;
+                let out = walls.map_or([0.0; 2], |w| b.keep_out(w));
+                if out != [0.0; 2] {
+                    a.shove(b.at, b.heading);
+                    if dot(unit(out), facing(a.heading)) * a.way() < -0.3 {
+                        (a.speed, a.jolt.back) = (0.0, if a.jolt.back > 0.0 { 0.0 } else { 3.0 }); // the other way, then
+                    }
+                }
+            }
+            if (a.jolt.lost > GIVE_UP || a.adrift[0].hypot(a.adrift[1]) > ASTRAY) && dist(a.at, player) > UNSEEN {
+                a.active = false;
+            }
+        }
+        for i in 0..self.vehicles.len() {
+            for j in 0..self.vehicles.len() {
+                let (a, b) = (&self.vehicles[i], &self.vehicles[j]);
+                if i == j || !a.active || !b.active || !a.jolt.on || (b.jolt.on && j < i) || dist(a.at, b.at) > TOUCH {
+                    continue;
+                }
+                let (mut a, mut b) = (a.body(), b.body());
+                if let Some(closing) = meet(&mut a, &mut b) {
+                    self.hit(i, &a, closing);
+                    self.hit(j, &b, closing);
+                }
+            }
+        }
+    }
+
+    /// Vehicle `i` as a solid body.
+    pub fn body(&self, i: usize) -> Body {
+        self.vehicles[i].body()
+    }
+
+    /// The player's vehicle against everyone near it: both feel it. Returns the hardest hit, m/s, and who it was.
+    pub fn strike(&mut self, me: &mut Body) -> Option<(f32, usize)> {
+        let mut hardest: Option<(f32, usize)> = None;
+        for i in 0..self.vehicles.len() {
+            if !self.vehicles[i].active || dist(self.vehicles[i].at, me.at) > TOUCH {
+                continue;
+            }
+            let mut b = self.body(i);
+            if let Some(closing) = meet(me, &mut b) {
+                self.hit(i, &b, closing);
+                if hardest.is_none_or(|h| closing > h.0) {
+                    hardest = Some((closing, i));
+                }
+            }
+        }
+        hardest
+    }
+
+    /// Vehicle `i` after something met it at `closing` m/s and left it as `body`. A gentle touch only moves and stops
+    /// it; a harder one sends it sliding, and a two-wheeler over.
+    pub fn hit(&mut self, i: usize, body: &Body, closing: f32) {
+        let a = &mut self.vehicles[i];
+        if !a.active {
+            return;
+        }
+        let blow = sub(body.vel, a.body().vel);
+        a.shove(body.at, body.heading);
+        a.speed = 0.0;
+        if closing > KNOCK {
+            if a.class.two_wheeled() && closing > TOPPLES && a.jolt.side == 0.0 {
+                a.jolt.side = if dot(blow, left(facing(a.heading))) < 0.0 { -1.0 } else { 1.0 }; // the way it was pushed
+            }
+            let dazed = if a.jolt.side != 0.0 { DOWN + 1.0 } else { STUNNED };
+            a.jolt = Jolt { on: true, dazed, back: 0.0, held: 0.0, lost: 0.0, ..a.jolt };
+        }
+        if a.jolt.dazed > 0.0 {
+            (a.jolt.vel, a.jolt.spin) = (body.vel, body.spin);
+        }
+        a.jolt.on |= a.off_lane();
+    }
+
+    /// The vehicle whose side, nose or tail is closest to `p`, within `reach` metres.
+    pub fn nearest(&self, p: P, reach: f32) -> Option<usize> {
+        let far = |a: &Agent| dist(a.body().closest(p), p);
+        self.vehicles.iter().enumerate().filter(|(_, a)| a.active).map(|(i, a)| (far(a), i)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, i)| i)
+    }
+
+    /// The player takes vehicle `i`: its place, heading and speed. Its driver gets out beside it and walks on along
+    /// the shoulder: whoever was walking farthest from the player, so nobody is seen to vanish.
+    pub fn take(&mut self, g: &Graph, i: usize, player: P) -> Option<(P, f32, f32)> {
+        let a = self.vehicles.get_mut(i).filter(|a| a.active)?;
+        a.active = false;
+        let (b, route, s, sign) = (a.body(), a.route, a.s, if a.off < 0.0 { -1.0 } else { 1.0 });
+        let far = |a: &Agent| if a.active { dist(a.at, player) } else { f32::INFINITY };
+        let standers = GROUPS.iter().sum();
+        if let Some(w) = self.walkers.iter_mut().skip(standers).max_by(|x, y| far(x).total_cmp(&far(y))) {
+            let (at, heading) = g.pose(&route, s, walker_offs(sign, w.side), ROUND_WALK);
+            let across = mul(left(facing(heading)), sign);
+            let door = add(b.at, mul(across, b.extent(across) + 0.4));
+            let off = sign * (half_width(g.kind(route.lane)) + w.side);
+            *w = Agent { active: true, route, s, off, at, heading, speed: w.pace, aside: sub(door, at), cross_at: f32::INFINITY, pace: w.pace, side: w.side, odo: w.odo, turns: w.turns, ..Default::default() };
+        }
+        Some((b.at, b.heading, dot(b.vel, facing(b.heading))))
+    }
+
     fn spawn_vehicle(&mut self, g: &Graph, i: usize, around: P, near: f32, far: f32, look: Option<P>) {
         let r = (i as i32, self.ticks, self.seed.wrapping_add(11));
         self.vehicles[i].active = false;
@@ -955,6 +1239,7 @@ impl Traffic {
         a.active = true;
         a.bend = 0.0;
         (a.dodge, a.veer) = (0.0, 0.0);
+        (a.adrift, a.askew, a.fall, a.jolt) = ([0.0; 2], 0.0, 0.0, Jolt::default());
         (a.at, a.heading) = g.pose(&a.route, s, vehicle_offs(a.class, a.side), ROUND_DRIVE);
     }
 
@@ -989,6 +1274,25 @@ impl Traffic {
             (a.route, a.s, a.off, a.speed, a.bend, a.stand, a.crossing, a.active) = (route, s, off, 0.0, 0.0, true, None, true);
         }
     }
+}
+
+/// Vehicle `i` onto the next lane of its route once it is past the end of this one.
+fn onward(g: &Graph, a: &mut Agent, i: usize, seed: i32) {
+    let here = g.len(a.route.lane);
+    if a.s >= here {
+        a.s -= here;
+        a.turns += 1;
+        a.route = Route { prev: Some(a.route.lane), lane: a.route.next, next: g.choose(a.route.next, hash(i as i32, a.turns, seed)) };
+    }
+}
+
+/// Free road between `me` and `o`, metres, going forward (`way` 1) or back (-1), if `o` is there and not passed with
+/// `berth` metres to spare.
+fn free(me: &Body, o: &Body, way: f32, berth: f32) -> f32 {
+    let f = mul(facing(me.heading), way);
+    let rel = sub(o.at, me.at);
+    let ahead = dot(rel, f);
+    if ahead > 0.0 && ahead < 25.0 && dot(rel, left(f)).abs() < me.half[1] + o.extent(left(f)) + berth { ahead - me.half[0] - o.extent(f) } else { f32::INFINITY }
 }
 
 /// How many walkers, from walker `i`, stand together (1 for those who walk).
@@ -1131,7 +1435,7 @@ mod tests {
     fn vehicles_keep_their_distance_and_stop_for_the_player() {
         let (g, mut t, player) = queue();
         for _ in 0..60 * 60 {
-            t.advance(&g, &[player], [None; 2], 1.0 / 60.0);
+            t.advance(&g, &[player], &[], 1.0 / 60.0);
             let (lead, follow) = (&t.vehicles[0], &t.vehicles[1]);
             assert!(lead.s - follow.s - 3.7 > MIN_GAP - 0.3, "too close: {} {}", lead.s, follow.s);
             assert!(200.0 - lead.s - 1.85 > 0.5, "into the player at {}", lead.s);
@@ -1149,12 +1453,12 @@ mod tests {
         assert!(t.vehicles[0].active && !t.vehicles[1].active);
         for k in 0..60 * 40 {
             t.film(Some([eye[0], eye[1] + 0.001 * k as f32]));
-            t.advance(&g, &[], [None; 2], 1.0 / 60.0);
+            t.advance(&g, &[], &[], 1.0 / 60.0);
             assert!(dist(t.vehicles[0].at, eye) > SET - 3.0, "in the picture at {:?}", t.vehicles[0].at);
         }
         t.film(None);
         for _ in 0..60 * 20 {
-            t.advance(&g, &[], [None; 2], 1.0 / 60.0);
+            t.advance(&g, &[], &[], 1.0 / 60.0);
         }
         assert!(t.vehicles[0].s > 220.0, "never went on");
     }
@@ -1169,7 +1473,7 @@ mod tests {
         let far = [0.0, 10_000.0]; // the player is nowhere near
         let mut waited = false;
         for _ in 0..60 * 30 {
-            t.advance(&g, &[far], [None; 2], 1.0 / 60.0);
+            t.advance(&g, &[far], &[], 1.0 / 60.0);
             let (lead, w) = (&t.vehicles[0], &t.walkers[0]);
             assert!(w.crossing.is_none() || lead.s + 1.85 < w.s - 0.5, "ran into the crossing at {}", lead.s);
             waited |= w.crossing.is_some() && lead.speed < 0.1;
@@ -1184,7 +1488,7 @@ mod tests {
         let (g, mut t, _) = queue();
         let beside = [4.5, 2000.0 - 120.0]; // on the other side of the road
         for _ in 0..60 * 30 {
-            t.advance(&g, &[beside], [None; 2], 1.0 / 60.0);
+            t.advance(&g, &[beside], &[], 1.0 / 60.0);
         }
         assert!(t.vehicles[0].s > 300.0 && t.vehicles[0].speed > 5.0);
     }
@@ -1193,7 +1497,7 @@ mod tests {
     fn an_empty_scooter_in_the_lane_is_gone_round() {
         let (g, mut t, _) = queue();
         let spot = [-t.vehicles[0].off, 2000.0 - 150.0]; // left standing in the middle of their lane
-        let parked = [Some((spot, Class::Scooter)), None];
+        let parked = &[(spot, Class::Scooter)];
         let mut widest = 0.0f32;
         for _ in 0..60 * 30 {
             t.advance(&g, &[], parked, 1.0 / 60.0);
@@ -1212,7 +1516,7 @@ mod tests {
     fn they_wait_behind_an_empty_car_while_someone_is_coming() {
         let (g, mut t, _) = queue();
         let spot = [-t.vehicles[0].off, 2000.0 - 150.0];
-        let parked = [None, Some((spot, Class::Hatchback))];
+        let parked = &[(spot, Class::Hatchback)];
         // Someone standing in the other lane just past it never lets them out.
         let a = &mut t.vehicles[1];
         (a.route.lane.fwd, a.s, a.pace, a.speed) = (false, 2000.0 - 165.0, 0.0, 0.0);
@@ -1236,7 +1540,7 @@ mod tests {
         let me = [-2.0, 1900.0];
         t.last = Some(me); // not a new city: the queue stays as it is
         for _ in 0..60 * 60 {
-            t.step(&g, me, 0.0, 0.0, false, &[other], [None; 2], 1.0 / 60.0);
+            t.step(&g, me, 0.0, 0.0, false, &[other], &[], 1.0 / 60.0);
             assert!(200.0 - t.vehicles[0].s - 1.85 > 0.5, "into the other player at {}", t.vehicles[0].s);
         }
         assert!(t.vehicles[0].speed < 0.01 && t.vehicles[0].s > 190.0, "waiting behind them at {}", t.vehicles[0].s);
@@ -1246,9 +1550,9 @@ mod tests {
         (w.at, w.heading) = g.pose(&w.route, w.s, [w.off; 3], ROUND_WALK);
         t.walkers.push(w);
         let ahead = add(t.walkers[0].at, mul(facing(t.walkers[0].heading), 1.0));
-        t.advance(&g, &[[0.0, 0.0], ahead], [None; 2], 1.0 / 60.0);
+        t.advance(&g, &[[0.0, 0.0], ahead], &[], 1.0 / 60.0);
         assert_eq!(t.walkers[0].speed, 0.0, "stopped short of them");
-        t.advance(&g, &[[0.0, 0.0]], [None; 2], 1.0 / 60.0);
+        t.advance(&g, &[[0.0, 0.0]], &[], 1.0 / 60.0);
         assert!(t.walkers[0].speed > 1.0, "and on once they are gone");
     }
 
@@ -1271,7 +1575,7 @@ mod tests {
         let player = [250.0, 250.0];
         let run = |t: &mut Traffic| {
             for _ in 0..600 {
-                t.step(&g, player, 0.0, 0.0, true, &[], [None; 2], 1.0 / 60.0);
+                t.step(&g, player, 0.0, 0.0, true, &[], &[], 1.0 / 60.0);
             }
         };
         run(&mut t);
@@ -1298,14 +1602,14 @@ mod tests {
         for speed in [6.0, 14.0, 24.0] {
             let g = grid();
             let mut t = Traffic::new(0, 40, 3);
-            t.step(&g, [0.0, 0.0], 0.0, 0.0, true, &[], [None, None], DT);
+            t.step(&g, [0.0, 0.0], 0.0, 0.0, true, &[], &[], DT);
             // Straight at everyone in turn, over the shoulder where they stand and walk.
             for i in 0..t.walkers.len() {
                 let (to, way) = (t.walkers[i].at, facing(1.3 * i as f32));
                 let mut p = sub(to, mul(way, speed * 2.0));
                 for k in 0..(4.0 / DT) as usize {
                     p = add(p, mul(way, speed * DT));
-                    t.advance(&g, &[p], [None, None], DT);
+                    t.advance(&g, &[p], &[], DT);
                     t.step_aside(p, heading(way), speed, DT);
                     let under_way = k as f32 * DT * speed > 6.0; // it was put down on whoever is nearer
                     for w in t.walkers.iter().filter(|w| w.active && under_way) {
@@ -1340,7 +1644,7 @@ mod tests {
         let mut t = Traffic::new(0, 80, 3);
         let (mut bumps, mut steps) = (0, 0);
         for k in 0..3000 {
-            t.step(&g, [210.0, 200.0], 0.0, 0.0, false, &[], [None; 2], DT);
+            t.step(&g, [210.0, 200.0], 0.0, 0.0, false, &[], &[], DT);
             t.go_round(&g, [210.0, 200.0], &street, DT);
             if k < 300 {
                 continue;
@@ -1362,10 +1666,203 @@ mod tests {
         for _ in 0..60 * 40 {
             player[1] -= 10.0 / 60.0; // north at 36 km/h, then stand at the top
             player[1] = player[1].max(20.0);
-            t.step(&g, player, 0.0, if player[1] > 20.0 { 10.0 } else { 0.0 }, true, &[], [None; 2], 1.0 / 60.0);
+            t.step(&g, player, 0.0, if player[1] > 20.0 { 10.0 } else { 0.0 }, true, &[], &[], 1.0 / 60.0);
         }
         let near = t.vehicles.iter().filter(|a| a.active && dist(a.at, player) < VEHICLE_REACH).count();
         assert!(near >= 25, "{near} vehicles near");
         assert!(t.walkers.iter().filter(|a| a.active && dist(a.at, player) < WALKER_REACH).count() >= 30);
+    }
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// The player's car at `at`, running at `speed`.
+    fn rammer(at: P, heading: f32, speed: f32) -> Body {
+        Body { at, heading, vel: mul(facing(heading), speed), spin: 0.0, mass: 1050.0, half: [1.85, 0.8] }
+    }
+
+    fn overlap(a: &Body, b: &Body) -> bool {
+        meet(&mut a.clone(), &mut b.clone()).is_some()
+    }
+
+    #[test]
+    fn a_struck_car_slides_rests_and_drives_back_to_its_lane() {
+        for (from, speed) in [(PI / 2.0, 12.0), (-PI / 2.0, 12.0), (PI, 14.0), (0.0, 16.0), (2.0, 20.0)] {
+            let (g, mut t, _) = queue();
+            let far = [0.0, 10_000.0];
+            let lead = t.body(0);
+            let mut me = rammer(sub(add(lead.at, [0.3, 0.7 * from.sin().abs()]), mul(facing(from), 5.0)), from, speed);
+            let (hard, who) = (0..100).find_map(|_| {
+                me.at = add(me.at, mul(facing(from), 0.05));
+                t.strike(&mut me)
+            }).unwrap();
+            assert!(who == 0 && hard > 4.0, "{hard}");
+            assert!(t.vehicles[0].speed == 0.0 && t.vehicles[0].adrift != [0.0; 2]);
+            let (mut was, mut rested) = (t.vehicles[0].at, 0.0);
+            for k in 0..60 * 45 {
+                t.advance(&g, &[far], &[], DT);
+                t.wreck(None, far, DT);
+                let a = &t.vehicles[0];
+                assert!(a.active && dist(a.at, was) < 0.5, "jumped {} at tick {k}", dist(a.at, was));
+                assert!(k < 90 || !overlap(&t.body(0), &t.body(1)), "{from} {speed}: the one behind ran into it at tick {k}");
+                rested += if a.at == was { DT } else { 0.0 };
+                was = a.at;
+            }
+            let a = &t.vehicles[0];
+            assert!(rested > 2.0, "stunned for {rested} s");
+            assert!(!a.jolt.on && a.adrift == [0.0; 2] && a.askew == 0.0 && a.speed > 5.0, "{from} {speed}: back in its lane: {a:?}");
+            assert!(t.vehicles[1].speed > 5.0, "{from} {speed}: and the one behind goes on: {:?}", t.vehicles[1]);
+        }
+    }
+
+    #[test]
+    fn a_struck_scooter_goes_over_lies_there_and_is_picked_up() {
+        let (g, mut t, _) = queue();
+        t.vehicles[1].active = false;
+        t.vehicles[0].class = Class::Scooter;
+        let at = t.body(0).at;
+        let mut me = rammer(add(at, [-2.2, 0.0]), -PI / 2.0, 7.0); // from its left
+        assert!(t.strike(&mut me).unwrap().0 > 6.0);
+        let (mut down, mut last) = (0, 0.0);
+        for _ in 0..60 * 30 {
+            t.advance(&g, &[], &[], DT);
+            t.wreck(None, at, DT);
+            let fall = t.vehicles[0].fall;
+            assert!(fall <= 0.0 && (fall - last).abs() < 0.12, "falls away to its right: {fall}");
+            down += (fall == -FALLEN) as i32;
+            last = fall;
+        }
+        assert!((60 * 4..60 * 7).contains(&down), "{down}");
+        assert!(last == 0.0 && t.vehicles[0].speed > 5.0);
+    }
+
+    #[test]
+    fn a_gentle_touch_only_moves_and_stops_it() {
+        let (g, mut t, _) = queue();
+        t.vehicles[0].speed = 0.0;
+        let at = t.body(0).at;
+        let mut me = rammer(add(at, [0.0, 3.65]), 0.0, 0.5);
+        assert!(t.strike(&mut me).unwrap().0 < KNOCK);
+        assert!(!t.vehicles[0].jolt.on && t.vehicles[0].at[1] < at[1]);
+        assert!(t.strike(&mut me).is_none());
+        for _ in 0..300 {
+            t.advance(&g, &[], &[], DT);
+            t.wreck(None, at, DT);
+        }
+        assert!(t.vehicles[0].speed > 5.0 && t.vehicles[0].adrift == [0.0; 2]);
+    }
+
+    /// A player who rams someone every two seconds for a minute, then leaves them be.
+    fn rampage(seed: i32) -> Traffic {
+        let g = grid();
+        let blocks: Vec<_> = (0..25).map(|k| [20.0 + 100.0 * (k % 5) as f32, 20.0 + 100.0 * (k / 5) as f32]).map(|[x, z]| (vec![[x, z], [x + 60.0, z], [x + 60.0, z + 60.0], [x, z + 60.0]], 8.0)).collect();
+        let walls = Walls::new(&blocks);
+        let mut t = Traffic::new(60, 60, seed);
+        let player = [250.0, 250.0];
+        let (mut was, mut run_into, mut looked) = (Vec::new(), 0, 0);
+        for k in 0..60 * 120 {
+            t.step(&g, player, 0.0, 0.0, false, &[], &[], DT);
+            t.wreck(Some(&walls), player, DT);
+            if k % 120 == 119 && k < 60 * 60 {
+                let r = |j: i32| hash(k, j, seed);
+                let i = (r(0) * 59.0) as usize;
+                if t.vehicles[i].active {
+                    let (b, way) = (t.body(i), r(1) * TAU);
+                    let mut me = rammer(sub(b.at, mul(facing(way), b.extent(facing(way)) + 1.8)), way, 5.0 + 15.0 * r(2));
+                    // Not put down on top of someone else.
+                    if (0..60).all(|j| j == i || !t.vehicles[j].active || !overlap(&me, &t.body(j))) {
+                        t.strike(&mut me);
+                    }
+                }
+            }
+            for (i, a) in t.vehicles.iter().enumerate() {
+                if let Some((active, at)) = was.get(i)
+                    && *active
+                    && a.active
+                    && dist(*at, a.at) < 60.0
+                {
+                    assert!(dist(*at, a.at) < 0.8, "{seed}: vehicle {i} jumped {} at {k}", dist(*at, a.at));
+                }
+                assert!(!a.active || !walls.inside(a.at), "{seed}: {i} in a house at {k}");
+            }
+            for a in t.vehicles.iter().filter(|a| a.active && a.jolt.on) {
+                let b = a.body();
+                for w in t.walkers.iter().filter(|w| w.active) {
+                    looked += 1;
+                    run_into += (dist(b.closest(w.stands()), w.stands()) < 0.05) as usize;
+                }
+            }
+            was = t.vehicles.iter().map(|a| (a.active, a.at)).collect();
+        }
+        assert!(looked > 10_000 && run_into == 0, "{seed}: people under vehicles {run_into} times of {looked}");
+        t
+    }
+
+    #[test]
+    fn whoever_is_hit_wherever_they_all_drive_on_in_the_end() {
+        let runs = [0, 1, 2, 0].map(rampage);
+        for (seed, t) in runs.iter().enumerate() {
+            let stuck: Vec<_> = t.vehicles.iter().filter(|a| a.active && a.jolt.on).map(|a| (a.class, a.at, a.adrift, a.askew, a.jolt)).collect();
+            assert!(stuck.is_empty(), "{seed}: {stuck:?}");
+            let moving = t.vehicles.iter().filter(|a| a.active && a.speed > 1.0).count();
+            assert!(moving > 35, "{seed}: {moving} of 60 moving");
+        }
+        let (a, b) = (&runs[0], &runs[3]);
+        assert!(a.vehicles.iter().zip(&b.vehicles).all(|(a, b)| a.at == b.at && a.heading == b.heading && a.fall == b.fall));
+        assert!(a.walkers.iter().zip(&b.walkers).all(|(a, b)| a.stands() == b.stands()));
+    }
+
+    #[test]
+    fn one_thrown_far_off_the_road_is_given_up_only_out_of_sight() {
+        let (g, mut t, _) = queue();
+        let mut b = t.body(0);
+        b.at[0] -= 15.0;
+        t.hit(0, &b, 5.0);
+        t.wreck(None, b.at, DT);
+        for _ in 0..60 * 8 {
+            t.advance(&g, &[], &[], DT);
+            t.wreck(None, add(t.vehicles[0].at, [30.0, 0.0]), DT);
+            assert!(t.vehicles[0].active);
+        }
+        let mut b = t.body(0);
+        b.at[0] = -20.0;
+        b.vel = [0.0; 2];
+        t.hit(0, &b, 5.0);
+        for _ in 0..60 {
+            t.advance(&g, &[], &[], DT);
+            t.wreck(None, add(b.at, [80.0, 0.0]), DT);
+        }
+        assert!(!t.vehicles[0].active);
+    }
+
+    #[test]
+    fn the_player_takes_the_nearest_vehicle_and_its_driver_walks_off() {
+        let g = grid();
+        let mut t = Traffic::new(40, 60, 3);
+        let mut player = [250.0, 250.0];
+        for _ in 0..120 {
+            t.step(&g, player, 0.0, 0.0, true, &[], &[], DT);
+        }
+        let i = (0..40).find(|&i| t.vehicles[i].active && t.vehicles[i].class == Class::Taxi).unwrap();
+        let b = t.body(i);
+        player = add(b.at, mul(left(facing(b.heading)), 1.8)); // a metre from its door
+        assert_eq!(t.nearest(player, 1.1), Some(i));
+        assert!(t.nearest(player, 0.9) != Some(i));
+        let before: Vec<P> = t.walkers.iter().map(|w| w.at).collect();
+        let (at, heading, speed) = t.take(&g, i, player).unwrap();
+        assert!(at == b.at && heading == b.heading && (speed - b.vel[0].hypot(b.vel[1])).abs() < 1e-3);
+        assert!(!t.vehicles[i].active && t.take(&g, i, player).is_none() && t.nearest(player, 1.1) != Some(i));
+        let out: Vec<usize> = (0..60).filter(|&k| t.walkers[k].at != before[k]).collect();
+        assert!(out.len() == 1 && !t.stands(out[0]));
+        let k = out[0];
+        let door = t.walkers[k].stands();
+        assert!(dist(b.closest(door), door) > 0.3 && dist(b.closest(door), door) < 0.6, "beside it");
+        t.last = Some(player);
+        for _ in 0..240 {
+            t.step(&g, player, 0.0, 0.0, false, &[], &[], DT);
+            assert!(!t.vehicles[i].active || dist(t.vehicles[i].at, player) > 60.0, "back within sight");
+        }
+        let w = &t.walkers[k];
+        assert!(w.active && w.aside == [0.0; 2] && dist(w.at, door) > 2.0 && dist(w.at, door) < 12.0, "walking on: {w:?}");
+        assert!(w.off.abs() > half_width(g.kind(w.route.lane)));
     }
 }

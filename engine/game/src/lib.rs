@@ -29,6 +29,7 @@ mod traffic;
 mod travel;
 mod trees;
 mod vehicles;
+mod wrecks;
 mod weather;
 mod world;
 
@@ -128,11 +129,12 @@ pub fn boot(canvas: &str) {
         .insert_resource(Time::<Fixed>::from_hz(TICK_HZ))
         .insert_resource(ClearColor(world::SKY))
         .init_resource::<Player>()
+        .init_resource::<camera::Chase>()
         .add_systems(Startup, setup)
         .add_systems(Update, (take_mail, vehicles::respawn, read_controls, city::stream).chain())
         .add_systems(FixedUpdate, ride)
         .add_systems(PostUpdate, (report, follow_camera).before(bevy::transform::TransformSystems::Propagate))
-        .add_plugins((quality::plugin, (drawing::plugin, weather::plugin), textures::plugin, rides::plugin, figure::plugin, vehicles::plugin, traffic::plugin, foot::plugin, avatars::plugin, boats::plugin, landmarks::plugin, airport::plugin, (paraglide::plugin, rings::plugin, aircraft::plugin), (feel::plugin, hear::plugin), between::plugin))
+        .add_plugins((quality::plugin, (drawing::plugin, weather::plugin), textures::plugin, rides::plugin, figure::plugin, vehicles::plugin, traffic::plugin, foot::plugin, avatars::plugin, boats::plugin, landmarks::plugin, airport::plugin, (paraglide::plugin, rings::plugin, aircraft::plugin), (feel::plugin, hear::plugin, wrecks::plugin), between::plugin))
         .run();
 }
 
@@ -368,7 +370,7 @@ fn take_mail(
     mut facades: ResMut<Assets<textures::Facade>>,
     mut far_walls: ResMut<Assets<textures::FarWalls>>,
     mut grounds: ResMut<Assets<textures::Ground>>,
-    old: Query<Entity, With<world::Terrain>>,
+    (old, mut left): (Query<Entity, With<world::Terrain>>, ResMut<wrecks::Left>),
     mut time: ResMut<Time<Virtual>>,
     mut winit: ResMut<WinitSettings>,
     mut player: ResMut<Player>,
@@ -381,6 +383,7 @@ fn take_mail(
         // The city builds round the player: start there, not wherever the last city was left.
         player.pos = Vec3::new(x, ground.height_at(x, z), z);
         rides::clear_parked();
+        left.clear(&mut commands);
         for e in &old {
             commands.entity(e).despawn();
         }
@@ -429,7 +432,7 @@ fn read_controls(keys: Res<ButtonInput<KeyCode>>, player: Res<Player>, mut input
 /// One fixed tick of the ride, then the scooter's picture follows the simulation. Only while riding it: parked,
 /// it stays where it was left.
 #[allow(clippy::too_many_arguments)]
-fn ride(
+pub(crate) fn ride(
     ground: Option<Res<Ground>>,
     obstacles: Option<Res<vehicles::Obstacles>>,
     rider: Option<ResMut<Rider>>,
@@ -449,7 +452,7 @@ fn ride(
     let (afloat, came) = (s.depth > 0.0, s.speed.abs());
     let dt = time.delta_secs();
     let input = crate::travel::scooter(s).unwrap_or(input.0);
-    let turn = if s.speed > 1.0 { 9.81 * s.lean.tan() / s.speed } else { 0.0 };
+    let turn = s.turning();
     let c = obstacles.as_ref().map_or(input, |o| hands::wary(input, &mut help, &o.walls, [s.x, s.z], s.heading, s.speed, turn, feel.brakes(), dt));
     s.step(c, dt, &feel::under(&ground.0, land.as_deref(), paved.as_deref(), feel.wet));
     if let Some(o) = &obstacles {

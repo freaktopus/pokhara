@@ -19,7 +19,7 @@ Our own model in `engine/sim/src/scooter.rs`, 60 ticks a second, pure and repeat
 It is a 110 cc automatic, as it looks. The engine sound can follow its revs.
 
 ## Consequences
-- Fast corners are wider than before: about 14 m in radius at 40 km/h, 32 m at 60. Players brake for corners. Top speed rises from 61 to about 80 km/h.
+- Fast corners are wider than before: about 14 m in radius at 40 km/h, 32 m at 60 (since 0026 about 9 and 20: it turns 1.6 times as fast as its lean alone would). Players brake for corners. Top speed rises from 61 to about 80 km/h.
 - 50 km/h to a stand is about 15 m dry; wet and dirt are clearly longer. Tests hold these numbers.
 - The model is tuned by hand and checked against the textbook relations above, not against a measured scooter.
 - The car (`car.rs`) uses the same springs, surfaces and engine: four springs, tyres that push by how far they point off their way, front-wheel drive, and a handbrake on Space that locks the rear. The driver helps here too: never more steering than the tyres can use, into a slide by themselves, brakes that don't lock. 50 km/h to a stand is about 12 m dry.

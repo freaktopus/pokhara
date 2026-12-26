@@ -23,7 +23,7 @@ use crate::figure::{self, Body, Cast, SCOOTER_SEAT, Seat};
 use crate::hear::{self, Sounding};
 use crate::foot::Paved;
 use crate::rides::{KINDS, Kind, LODS, Level, Look, Rides, Row};
-use crate::vehicles::{CAR, Garage, Obstacles, SCOOTER};
+use crate::vehicles::{Garage, Obstacles, SCOOTER};
 use crate::{Ground, Player};
 
 const VEHICLES: usize = 14; // a quiet street: the story is about the place
@@ -48,13 +48,41 @@ pub(crate) struct Streetlife {
     posed: f32,
     /// What people go round near the player (kept to reuse).
     things: Vec<([f32; 2], f32)>,
+    /// What stands empty in the road (kept to reuse).
+    parked: Vec<([f32; 2], Class)>,
+}
+
+/// How many vehicles there are at this quality.
+fn drawn() -> usize {
+    (VEHICLES as f32 * crate::quality::now().traffic).ceil() as usize
 }
 
 impl Streetlife {
+    /// Each vehicle as circles: where, which way, and its hull.
+    pub(crate) fn hulls(&self) -> impl Iterator<Item = ([f32; 2], f32, &'static [(f32, f32)])> {
+        self.sim.vehicles.iter().zip(&self.cars).filter(|(a, _)| a.active).map(|(a, c)| (a.at, a.heading, c.kind.hull()))
+    }
+
+    /// The vehicle nearest to `p` within `reach` metres.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn near(&self, p: [f32; 2], reach: f32) -> Option<(usize, ([f32; 2], f32, &'static [(f32, f32)]))> {
+        self.sim.nearest(p, reach).map(|i| (i, (self.sim.vehicles[i].at, self.sim.vehicles[i].heading, self.cars[i].kind.hull())))
+    }
+
+    /// The player takes vehicle `i`: what it is, its paint, where, which way and how fast. Its driver walks on.
+    pub(crate) fn take(&mut self, i: usize, player: [f32; 2]) -> Option<(Kind, Look, [f32; 2], f32, f32)> {
+        let kind = self.cars[i].kind;
+        self.sim.take(&self.graph, i, player).map(|(at, heading, speed)| (kind, kind.look(i as i32), at, heading, speed))
+    }
+
+    /// Something running into the traffic: how hard, and where what it hit is.
+    pub(crate) fn strike(&mut self, me: &mut saptara_sim::crash::Body) -> Option<(f32, [f32; 2])> {
+        self.sim.strike(me).map(|(closing, i)| (closing, self.sim.vehicles[i].at))
+    }
+
     /// Every vehicle on the streets, for crate::hear.
     pub(crate) fn sounding(&self, out: &mut Vec<Sounding>) {
-        let drawn = (VEHICLES as f32 * crate::quality::now().traffic).ceil() as usize;
-        out.extend(self.sim.vehicles.iter().enumerate().take(drawn).filter(|(_, a)| a.active).map(|(i, a)| {
+        out.extend(self.sim.vehicles.iter().enumerate().filter(|(_, a)| a.active).map(|(i, a)| {
             let voice = match self.cars[i].kind {
                 Kind::Scooter => hear::SCOOTER,
                 Kind::Commuter | Kind::Classic | Kind::Roadster | Kind::Naked => hear::MOTORBIKE,
@@ -118,7 +146,7 @@ struct Person {
 
 /// One fixed tick of the simulation, rebuilding the road graph when a new city's streets arrive.
 #[allow(clippy::too_many_arguments)]
-fn tick(streets: Option<Res<Streets>>, player: Res<Player>, crowd: Res<crate::avatars::Crowd>, rider: Option<Res<crate::Rider>>, garage: Res<Garage>, time: Res<Time>, row: Res<Row>, obstacles: Option<Res<Obstacles>>, mut life: ResMut<Streetlife>, mut eye: Local<[f32; 2]>) {
+pub(crate) fn tick(streets: Option<Res<Streets>>, player: Res<Player>, crowd: Res<crate::avatars::Crowd>, rider: Option<Res<crate::Rider>>, garage: Res<Garage>, time: Res<Time>, row: Res<Row>, obstacles: Option<Res<Obstacles>>, left: Res<crate::wrecks::Left>, mut life: ResMut<Streetlife>, mut eye: Local<[f32; 2]>) {
     let Some(streets) = streets else { return };
     let life = &mut *life;
     if streets.is_changed() {
@@ -135,8 +163,13 @@ fn tick(streets: Option<Res<Streets>>, player: Res<Player>, crowd: Res<crate::av
     // The player's own scooter and car left standing in the road: a parked thing to get round.
     let scooter = rider.as_ref().filter(|_| player.vehicle != crate::Vehicle::Scooter).map(|r| [r.0.x, r.0.z]);
     let car = garage.car.as_ref().filter(|_| player.vehicle != crate::Vehicle::Car).map(|c| [c.x, c.z]);
-    let parked = [(scooter, Class::Scooter), (car, Class::Hatchback)].map(|(p, class)| p.map(|p| (p, class)));
-    life.sim.step(&life.graph, [player.pos.x, player.pos.z], player.heading, player.speed, in_the_way, &crowd.0, parked, time.delta_secs());
+    let parked = &mut life.parked;
+    parked.clear();
+    parked.extend(scooter.map(|p| (p, Class::Scooter)).into_iter().chain(car.map(|p| (p, garage.kind.map_or(Class::Hatchback, |k| k.class())))).chain(left.standing()));
+    let me = [player.pos.x, player.pos.z];
+    life.sim.most = drawn();
+    life.sim.step(&life.graph, me, player.heading, player.speed, in_the_way, &crowd.0, parked, time.delta_secs());
+    life.sim.wreck(obstacles.as_ref().map(|o| &o.walls), me, time.delta_secs());
 
     // What people go round: the machines parked at the shops, the player's own, and everyone else.
     let things = &mut life.things;
@@ -144,8 +177,8 @@ fn tick(streets: Option<Res<Streets>>, player: Res<Player>, crowd: Res<crate::av
     for (_, p, dir, _) in &row.near {
         things.extend([0.5, -0.5].map(|k| ([p.x + dir.x * k, p.z + dir.z * k], 0.42)));
     }
-    let own = [rider.as_ref().map(|r| (r.0.x, r.0.z, r.0.heading, &SCOOTER[..])), garage.car.as_ref().map(|c| (c.x, c.z, c.heading, &CAR[..]))];
-    for (x, z, h, circles) in own.into_iter().flatten() {
+    let own = [rider.as_ref().map(|r| (r.0.x, r.0.z, r.0.heading, &SCOOTER[..])), garage.car.as_ref().map(|c| (c.x, c.z, c.heading, garage.hull()))];
+    for (x, z, h, circles) in own.into_iter().flatten().chain(left.hulls().map(|(at, h, c)| (at[0], at[1], h, c))) {
         things.extend(circles.iter().map(|&(k, r)| ([x - h.sin() * k, z - h.cos() * k], r)));
     }
     if player.vehicle == crate::Vehicle::OnFoot {
@@ -191,7 +224,7 @@ fn draw(
         let (len, _) = a.class.size();
         let (at, f) = (Vec2::from(a.at), Vec2::from(facing(a.heading)) * len * 0.35);
         let d = at.distance(me);
-        let shown = a.active && (car.i as f32) < VEHICLES as f32 * q.traffic && d < SHOW_CAR * q.reach;
+        let shown = a.active && d < SHOW_CAR * q.reach;
         vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
         if !shown {
             was.detail = LODS;
@@ -216,8 +249,7 @@ fn draw(
             mesh.0 = want.clone();
         }
         let pitch = ((height(at + f) - height(at - f)) / (len * 0.7)).atan();
-        t.translation = Vec3::new(at.x, height(at) + asphalt(g.kind(a.route.lane)), at.y);
-        t.rotation = Quat::from_rotation_y(a.heading) * Quat::from_rotation_x(pitch) * Quat::from_rotation_z(lean(a));
+        *t = crate::wrecks::lying(Vec3::new(at.x, height(at) + asphalt(g.kind(a.route.lane)), at.y), Quat::from_rotation_y(a.heading) * Quat::from_rotation_x(pitch), a.fall + lean(a));
     }
     for (e, fitting, of, mut t, mut vis, mesh, shadowless) in &mut fittings {
         let (a, detail) = (&sim.vehicles[of.0], seen[of.0].detail);
@@ -246,7 +278,7 @@ fn draw(
                     mesh.0 = want.clone();
                 }
             }
-            Fitting::Contact => t.rotation = Quat::from_rotation_z(-lean(a)), // flat on the road
+            Fitting::Contact => t.rotation = Quat::from_rotation_z(-lean(a) - a.fall), // flat on the road
         }
     }
     // The nearest few people walk; the rest are their look's still mesh.

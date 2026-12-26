@@ -4,7 +4,8 @@
 //! The arm is worked out from the ride outward and only its give is eased (how far it trails, which way it looks, how
 //! high), so the ride never shakes against the camera however unevenly frames come. It trails a little under power
 //! and closes up under the brake, looks into a turn, tips a little with the lean, widens with speed, and is kicked by
-//! knocks. `calm` (a player who asked for less motion) keeps the following and drops the tipping, widening and kicks.
+//! knocks. The player looks round with the mouse or a finger (`Ride::look`): on foot the camera is theirs and the walker
+//! goes by it (`Arm::gaze`); on a ride it comes back behind once they leave it alone. `calm` (a player who asked for less motion) keeps the following and drops the tipping, widening and kicks.
 
 use std::f32::consts::{PI, TAU};
 
@@ -27,6 +28,10 @@ pub struct Ride {
     pub up: f32,
     /// Seconds of its turn to look ahead: 0 for feet, which turn on the spot.
     pub ahead: f32,
+    /// How far the player turned the view this frame, radians: to the left, and to see from higher up.
+    pub look: [f32; 2],
+    /// On foot: the view stays where the player left it, however the ride turns under it.
+    pub free: bool,
 }
 
 /// Where to put the camera: the eye, the point it looks at, its tip to the left and how much wider than at rest it
@@ -64,6 +69,15 @@ const ASIDE: f32 = 1.3;
 const OVER: f32 = 0.35;
 /// The highest it climbs over the player to look down a bank, metres.
 const HIGHEST: f32 = 9.0;
+/// How far the player can tip the view, radians: to look up at the mountains, and down from overhead.
+const TIPS: (f32, f32) = (-0.7, 1.0);
+/// How low the eye comes over the ground to look up, metres.
+const LOW: f32 = 0.45;
+/// How long after the player last looked round the view goes back behind them, seconds, on foot and on a ride; how fast,
+/// 1/s; and from what speed, m/s.
+const LEFT_ALONE: (f32, f32) = (1.2, 1.8);
+const BACK_BEHIND: (f32, f32) = (1.3, 2.4);
+const GOING: (f32, f32) = (0.5, 3.0);
 /// Put down further off than this, metres, it starts afresh.
 const AFRESH: f32 = 40.0;
 
@@ -78,6 +92,10 @@ pub struct Arm {
     /// The ride's height as the arm follows it, less its real one.
     sunk: f32,
     climb: f32,
+    /// How far the player has turned the view round the ride and tipped it, and seconds since they last did.
+    round: f32,
+    tilt: f32,
+    since: f32,
     /// How far it trails, metres, and its own speed.
     trail: f32,
     own: f32,
@@ -100,6 +118,16 @@ fn turned(a: f32) -> f32 {
 }
 
 impl Arm {
+    /// The way the camera looks, radians, as headings go.
+    pub fn gaze(&self) -> f32 {
+        self.was.heading + self.off + self.round
+    }
+
+    /// How far the player has turned the view to the left and tipped it, radians: for a ride with a camera of its own.
+    pub fn looked(&self) -> [f32; 2] {
+        [self.round, self.tilt]
+    }
+
     /// A knock: `forward` metres a second of speed lost, `up` metres a second of bump.
     pub fn knock(&mut self, forward: f32, up: f32) {
         self.kick[0][1] += 0.55 * forward.min(9.0);
@@ -112,11 +140,11 @@ impl Arm {
         let moved = [0, 1, 2].map(|k| r.at[k] - self.was.at[k]);
         let far = moved.iter().map(|d| d * d).sum::<f32>().sqrt();
         if !self.started || far > AFRESH {
-            *self = Self { started: true, was: r, vehicle, back: r.back, up: r.up, own: r.speed, climb: r.climb, room: 1.0, ..Default::default() };
+            *self = Self { started: true, was: r, vehicle, back: r.back, up: r.up, own: r.speed, climb: r.climb, room: 1.0, since: 9.0, ..Default::default() };
         } else if vehicle != self.vehicle {
             // Off one ride and on to another: glide across to it, and round to the way it faces.
             self.slip = [0, 1, 2].map(|k| self.slip[k] - moved[k]);
-            self.off += turned(self.was.heading - r.heading);
+            self.off += turned(self.was.heading - r.heading) + std::mem::take(&mut self.round);
             (self.vehicle, self.own, self.trail, self.was) = (vehicle, r.speed, 0.0, r);
         }
         let toward = |x: &mut f32, to: f32, rate: f32| *x += (to - *x) * ease(dt, rate);
@@ -127,7 +155,22 @@ impl Arm {
         };
         let spun = turned(r.heading - self.was.heading);
         toward(&mut self.turn, spun / dt, 7.0);
-        ramp(&mut self.off, spun, (self.turn * r.ahead).clamp(-INTO, INTO), SWING);
+        self.since = if r.look == [0.0; 2] { self.since + dt } else { 0.0 };
+        self.tilt = (self.tilt + r.look[1]).clamp(TIPS.0, TIPS.1);
+        if r.free {
+            self.off += r.look[0] - spun;
+            if self.since > LEFT_ALONE.0 {
+                // Round behind them in their own time: not at all while they walk toward the camera.
+                self.off -= self.off.sin() * (r.speed.abs() / 2.0).min(1.0) * ease(dt, if r.speed.abs() > GOING.0 { BACK_BEHIND.0 } else { 0.0 });
+            }
+        } else {
+            ramp(&mut self.off, spun, (self.turn * r.ahead).clamp(-INTO, INTO), SWING);
+            self.round = turned(self.round + r.look[0]);
+            if self.since > LEFT_ALONE.1 && r.speed.abs() > GOING.1 {
+                toward(&mut self.round, 0.0, BACK_BEHIND.1);
+                toward(&mut self.tilt, 0.0, BACK_BEHIND.1);
+            }
+        }
         self.off = turned(self.off);
         ramp(&mut self.sunk, r.at[1] - self.was.at[1], 0.0, RISE);
         self.sunk = self.sunk.clamp(-2.0, 2.0);
@@ -165,7 +208,7 @@ impl Arm {
     /// Steps aside, over the player's shoulder, when one of their own `parked` machines stands between it and them.
     pub fn past(&mut self, parked: &[Parked], dt: f32) {
         let r = &self.was;
-        let (sin, cos) = (r.heading + self.off).sin_cos();
+        let (sin, cos) = self.gaze().sin_cos();
         let long = self.back * self.room;
         let mut want = 0.0f32;
         for &(at, h, circles) in parked.iter().flatten() {
@@ -214,7 +257,12 @@ impl Arm {
                 (shot.eye[0], shot.eye[2]) = (eased[0], eased[1]);
             }
         }
-        shot.eye[1] = shot.eye[1].max(floor(shot.eye[0], shot.eye[2]) + OFF_GROUND);
+        let up = (-self.tilt / 0.3).clamp(0.0, 1.0);
+        let raised = floor(shot.eye[0], shot.eye[2]) + OFF_GROUND + (LOW - OFF_GROUND) * up - shot.eye[1];
+        if raised > 0.0 {
+            shot.eye[1] += raised;
+            shot.at[1] += raised * up; // still looking up as far as it was
+        }
         // Down a bank it looks over the edge behind the player instead of into it.
         let head = self.was.at[1] + 0.45 * self.up;
         for t in [0.25, 0.5, 0.75] {
@@ -228,20 +276,26 @@ impl Arm {
 
     pub fn shot(&self) -> Shot {
         let r = &self.was;
-        let gaze = r.heading + self.off;
+        let gaze = self.gaze();
         let long = self.back + STRETCH * r.speed.clamp(0.0, FULL) + self.trail;
         let [forward, up] = [self.kick[0][0], self.kick[1][0]];
         let (sin, cos) = gaze.sin_cos();
         let (rise, level) = self.climb.sin_cos();
         let base = [r.at[0] + self.slip[0], r.at[1] + self.slip[1] + self.sunk, r.at[2] + self.slip[2]];
-        let along = |d: f32, h: f32| [base[0] - sin * level * d, base[1] + rise * d + h, base[2] - cos * level * d];
+        // Tipped about a point at the player's shoulders, so they stay in the picture.
+        let (dip, flat) = self.tilt.sin_cos();
+        let pivot = 0.65 * self.up;
+        let along = |d: f32, h: f32| {
+            let (d, h) = (d * flat + (h - pivot) * dip, pivot + (h - pivot) * flat - d * dip);
+            [base[0] - sin * level * d, base[1] + rise * d + h, base[2] - cos * level * d]
+        };
         // Held short by a wall it climbs to look over the player's head, but stays under the balcony on that wall.
         let up_short = self.up + ((1.35 * self.up).min(UNDER) - self.up) * (1.0 - self.room);
         // Stepped aside it still looks the same way, so the machine leaves the picture; the player moves off its middle.
         let step = |[x, y, z]: [f32; 3], d: f32| [x + cos * d, y, z - sin * d];
         let eye = along(forward - long * self.room, up_short + OVER * self.aside.abs() + up);
         let at = along(self.back * 0.65 + forward * 0.5, self.up * 0.45 + up * 0.6);
-        Shot { eye: step(eye, self.aside), at: step(at, 0.6 * self.aside), roll: self.roll, wide: self.wide }
+        Shot { eye: step(eye, self.aside), at: step(at, 0.6 * self.aside), roll: self.roll * self.round.cos(), wide: self.wide }
     }
 }
 
@@ -249,7 +303,7 @@ impl Arm {
 mod tests {
     use super::*;
 
-    const R: Ride = Ride { at: [0.0; 3], heading: 0.0, climb: 0.0, lean: 0.0, speed: 0.0, back: 6.0, up: 2.6, ahead: 0.28 };
+    const R: Ride = Ride { at: [0.0; 3], heading: 0.0, climb: 0.0, lean: 0.0, speed: 0.0, back: 6.0, up: 2.6, ahead: 0.28, look: [0.0; 2], free: false };
 
     /// Rides north at `speed` m/s for `seconds`, in frames of the given lengths, over and over.
     fn ride(a: &mut Arm, r: &mut Ride, turn: f32, seconds: f32, frames: &[f32]) {
@@ -333,6 +387,53 @@ mod tests {
             }
             assert!(if calm { most == 0.0 } else { most > 0.05 && most < 0.3 }, "{most} m, calm {calm}");
             assert!((a.shot().eye[2] - rest).abs() < 1e-3, "and settles");
+        }
+    }
+
+    #[test]
+    fn on_foot_the_view_is_the_players_and_comes_round_behind_only_when_left_alone() {
+        let (mut a, dt) = (Arm::default(), 1.0 / 60.0);
+        let mut r = Ride { back: 3.4, up: 1.9, ahead: 0.0, free: true, ..R };
+        a.follow(r, 3, false, dt);
+        a.follow(Ride { look: [1.5, 0.3], ..r }, 3, false, dt);
+        for _ in 0..600 {
+            a.follow(r, 3, false, dt);
+        }
+        assert!((a.gaze() - 1.5).abs() < 1e-3, "standing, it stays: {}", a.gaze());
+        r.heading = 3.0; // the walker turns on the spot under it
+        a.follow(r, 3, false, dt);
+        assert!((turned(a.gaze() - 1.5)).abs() < 1e-3, "and never swings with them: {}", a.gaze());
+        r.speed = 2.0;
+        for _ in 0..600 {
+            a.follow(r, 3, false, dt);
+        }
+        assert!(turned(a.gaze() - 3.0).abs() < 0.05, "walking on, it is behind them again: {}", a.gaze());
+    }
+
+    #[test]
+    fn on_a_ride_the_player_looks_all_round_and_it_comes_back_as_they_ride_on() {
+        let (mut a, dt) = (Arm::default(), 1.0 / 60.0);
+        let r = Ride { speed: 8.0, ..R };
+        a.follow(r, 0, false, dt);
+        a.follow(Ride { look: [PI * 0.9, 0.5], ..r }, 0, false, dt);
+        let s = a.shot();
+        assert!(s.eye[2] < -4.0 && s.eye[1] > 4.0, "in front of it and higher: {s:?}");
+        for _ in 0..300 {
+            a.follow(r, 0, false, dt);
+        }
+        assert!(a.looked().iter().all(|v| v.abs() < 0.01), "{:?}", a.looked());
+    }
+
+    #[test]
+    fn looking_up_shows_the_mountains_and_keeps_the_eye_off_the_ground() {
+        let (mut a, dt) = (Arm::default(), 1.0 / 60.0);
+        let r = Ride { back: 3.4, up: 1.9, ahead: 0.0, free: true, ..R };
+        a.follow(r, 3, false, dt);
+        for (tip, least, most) in [(-9.0, 20.0, 40.0), (9.0, -80.0, -50.0)] {
+            a.follow(Ride { look: [0.0, tip], ..r }, 3, false, dt);
+            let s = a.clear(None, |_, _| 0.0);
+            let up = (s.at[1] - s.eye[1]).atan2((s.at[0] - s.eye[0]).hypot(s.at[2] - s.eye[2])).to_degrees();
+            assert!((least..most).contains(&up) && s.eye[1] >= LOW - 1e-3, "{up}° from {s:?}");
         }
     }
 

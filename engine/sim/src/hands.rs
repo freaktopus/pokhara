@@ -1,5 +1,5 @@
 //! The help a rider's hands give on wheels: with a house wall coming up that this way will not miss, they ease off,
-//! brake if they must and turn toward the open side. Whoever steers clear by themselves never feels it, and at a
+//! brake if they must and turn toward the open side, but never against the way the player steers. Whoever steers clear by themselves never feels it, and at a
 //! crawl nothing holds the player back.
 
 use crate::collide::Walls;
@@ -20,22 +20,23 @@ pub fn wary(asked: Controls, help: &mut f32, walls: &Walls, at: P, heading: f32,
     // As far as it takes to brake, at half of what the brakes can do.
     let reach = (1.4 * speed * speed / brakes + 3.0).min(speed * SEES);
     let to = |from: P, h: f32, d: f32| [from[0] - h.sin() * d, from[1] - h.cos() * d];
-    // Along the bend it is in, as two straight halves.
-    let bend = (turn * reach / speed.max(1.0)).clamp(-1.4, 1.4);
-    let clear = if speed > SLOW {
+    // Along the bend it is in or the one the player asks for, whichever is clearer, each as two straight halves.
+    let bend = |turn: f32| (turn * reach / speed.max(1.0)).clamp(-1.4, 1.4);
+    let along = |bend: f32| {
         let mid = to(at, heading + bend * 0.25, reach * 0.5);
         let near = walls.sight(at, mid, 0.0);
         if near < 1.0 { 0.5 * near } else { 0.5 + 0.5 * walls.sight(mid, to(mid, heading + bend * 0.75, reach * 0.5), 0.0) }
-    } else {
-        1.0
     };
+    let bend = [bend(turn), bend(asked.steer * brakes / speed.max(1.0))];
+    let clear = if speed > SLOW { along(bend[0]).max(along(bend[1])) } else { 1.0 };
+    let bend = bend[0];
     *help += (if clear < 1.0 { 1.0 } else { 0.0 } - *help) * ease(dt, 12.0);
     if clear >= 1.0 {
         return asked;
     }
     let open = |off: f32| walls.sight(at, to(at, heading + bend * 0.5 + off, reach), 0.0);
     let side = open(BESIDE) - open(-BESIDE);
-    let away = if side.abs() > 0.02 { side.signum() } else { asked.steer };
+    let away = if side.abs() > 0.02 && side * asked.steer >= 0.0 { side.signum() } else { asked.steer };
     let need = (speed * speed - SLOW * SLOW) / (2.0 * (clear * reach - 1.5).max(0.1)) / brakes; // the share of the brakes it takes
     Controls {
         throttle: asked.throttle * (1.0 - *help * (need * 3.0).min(1.0)),
@@ -143,7 +144,7 @@ mod tests {
             let all = |help: bool, wet: f32| (1..=20).map(|seed| beginner(seed, car, wet, help, &walls)).collect::<Vec<_>>();
             let hits = |t: &[Told]| t.iter().map(|t| t.hits).sum::<usize>();
             let (helped, alone, wet) = (all(true, 0.0), all(false, 0.0), all(true, 1.0));
-            assert!(hits(&alone) >= 8, "the street is no harder than it should be: {} hits alone, car {car}", hits(&alone));
+            assert!(hits(&alone) >= if car { 8 } else { 4 }, "the street is no harder than it should be: {} hits alone, car {car}", hits(&alone));
             assert!(hits(&helped) <= 2, "{} hits in 20 rides, car {car}", hits(&helped));
             assert!(hits(&wet) <= 4, "{} hits in 20 wet rides, car {car}", hits(&wet));
             for t in helped.iter().chain(&wet) {
@@ -161,5 +162,39 @@ mod tests {
         assert_eq!(hands([12.0, 20.0], 0.0, 15.0), c, "past the corner of the house");
         assert_eq!(hands([5.0, 13.0], 0.0, 2.0), c, "right up to its wall");
         assert_ne!(hands([5.0, 25.0], 0.0, 15.0), c, "at speed they see it coming");
+    }
+
+    #[test]
+    fn a_held_key_is_never_steered_against() {
+        let walls = street();
+        for k in 0..400 {
+            let (n, v) = (k as f32 * 3.0, 4.0 + (k % 7) as f32 * 2.0);
+            for steer in [-1.0, 1.0] {
+                for off in [-0.5, 0.0, 0.5] {
+                    let c = wary(Controls { steer, ..GO }, &mut 1.0, &walls, [2000.0 + middle(n), 3000.0 - n], off, v, 0.0, 6.0, DT);
+                    assert_eq!(c.steer, steer, "{n} m along at {v} m/s, {off} off");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn beside_a_wall_it_turns_as_freely_to_either_side() {
+        // Riding on the left, two metres from the houses, then a key held for 0.8 s: toward them, and away.
+        let walls = Walls::new(&[(vec![[1980.0, 2000.0], [1990.0, 2000.0], [1990.0, 3100.0], [1980.0, 3100.0]], 6.0)]);
+        let ground = Heightfield::new(4, 4, 4000.0, 4000.0, vec![800.0; 16]);
+        let road = |_: P| Under { ground: 800.0, above: 0.0, surface: Surface::Asphalt, grip: Surface::Asphalt.grip(0.0), drag: 0.0, depth: 0.0 };
+        for from in [3.0, 4.0, 6.0] {
+            let turned = [1.0f32, -1.0].map(|steer| {
+                let (mut s, mut eased) = (Scooter::new(1990.0 + from, 3000.0, 0.0, &ground), 0.0);
+                for k in 0..156 {
+                    let c = Controls { steer: if k < 108 { 0.0 } else { steer }, ..GO };
+                    let c = wary(c, &mut eased, &walls, [s.x, s.z], s.heading, s.speed, s.turning(), 6.0, DT);
+                    s.step(c, DT, &road);
+                }
+                s.heading.abs().to_degrees()
+            });
+            assert!(turned.iter().all(|&t| t > 35.0) && turned[0] > 0.8 * turned[1], "{from} m from the wall: {turned:?} degrees, left and right");
+        }
     }
 }

@@ -1,0 +1,25 @@
+{
+  "_about": "What the host says: the voice that welcomes the player and speaks at big moments, on the landing page and in the ride (src/core/host.ts). Rendered like voices.json by pipeline/voices/characters.py --who host, with Eka, Ampixa's Nepali TTS, into public/voices/<id>.mp3. on: what sets a line off; several lines with the same `on` are said one after another for welcome, and one of them at random for the rest. Keep lines short, warm, fit for all ages, free of brands. The Nepali needs a native speaker's review.",
+  "voice": { "pitch": 0.97, "size": 1, "length": 1.03 },
+  "lines": [
+    { "id": "host-welcome-1", "on": "welcome", "ne": "नमस्ते! पोखरामा स्वागत छ।", "en": "Namaste! Welcome to Pokhara." },
+    { "id": "host-welcome-2", "on": "welcome", "ne": "ताल, हिमाल, अनि चिसो हावा, सबै तपाईंकै हो।", "en": "The lake, the mountains, the cool breeze: it's all yours." },
+    { "id": "host-welcome-3", "on": "welcome", "ne": "आउनुहोस्, पोखराको मज्जा लिनुहोस्!", "en": "Come on, enjoy Pokhara!" },
+    { "id": "host-back-1", "on": "back", "ne": "फेरि आउनुभयो! पोखराले तपाईंलाई सम्झिरहेको थियो।", "en": "You're back! Pokhara has been missing you." },
+    { "id": "host-back-2", "on": "back", "ne": "फेरि स्वागत छ! आज कता घुम्न जाने?", "en": "Welcome back! Where shall we roam today?" },
+    { "id": "host-map-1", "on": "map", "ne": "यो हाम्रो नेपाल हो। एउटा तारा छान्नुहोस्।", "en": "This is our Nepal. Pick a star." },
+    { "id": "host-gandaki-1", "on": "gandaki", "ne": "गण्डकी! पोखरा यहीँ छ। हिँड्नुहोस्, जाऔं!", "en": "Gandaki! Pokhara is right here. Come, let's go!" },
+    { "id": "host-province-1", "on": "province", "ne": "राम्रो ठाउँ रोज्नुभयो! नेपाल सबै राम्रो छ।", "en": "Good choice! All of Nepal is beautiful." },
+    { "id": "host-car-1", "on": "car", "ne": "गाडी तयार छ! बिस्तारै चलाउनुहोस् है।", "en": "The car is ready! Drive gently, mind." },
+    { "id": "host-bike-1", "on": "bike", "ne": "बाइक तयार छ! अब जता मन लाग्छ, उतै जाऔं।", "en": "The bike is ready! Now let's go wherever we like." },
+    { "id": "host-boat-1", "on": "boat", "ne": "डुङ्गा चढ्नुभयो! फेवा ताल आज शान्त छ।", "en": "You're aboard! Phewa Lake is calm today." },
+    { "id": "host-swim-1", "on": "swim", "ne": "पानी चिसो छ नि! मज्जाले पौडिनुहोस्।", "en": "The water is cold, you know! Enjoy your swim." },
+    { "id": "host-dive-1", "on": "dive", "ne": "वाह! तालको भित्र पनि राम्रो छ।", "en": "Wow! It's lovely inside the lake too." },
+    { "id": "host-crash-1", "on": "crash", "ne": "ओहो! अलि बिस्तारै है।", "en": "Oho! A little slower, please." },
+    { "id": "host-crash-2", "on": "crash", "ne": "केही भएन, फेरि जाऔं!", "en": "No harm done, let's go again!" },
+    { "id": "host-plane-1", "on": "plane", "ne": "अब आकाशमा जाऔं! हिमाल नजिकै देखिन्छ।", "en": "Up into the sky now! The mountains look so close." },
+    { "id": "host-glider-1", "on": "glider", "ne": "चरा जस्तै उड्नुहोस्! तल फेवा ताल हेर्नुहोस्।", "en": "Fly like a bird! Look at Phewa Lake below." },
+    { "id": "host-night-1", "on": "night", "ne": "रात पर्यो। अब पोखराका बत्ती हेर्नुहोस्।", "en": "Night has fallen. Now look at the lights of Pokhara." },
+    { "id": "host-rain-1", "on": "rain", "ne": "पानी पर्यो! पोखरामा पानी परिरहन्छ।", "en": "It's raining! It often does in Pokhara." }
+  ]
+}

@@ -55,14 +55,14 @@ impl Way {
             return Controls { brake: if v > 0.3 { 0.5 } else { 0.0 }, ..Controls::default() };
         };
         // The sideways pull that bends the path through that spot, as a share of what a full lean gives.
-        let steer = (2.0 * off([s.x, s.z], s.heading, to).sin() / reach * v.max(3.0).powi(2) / 5.5).clamp(-1.0, 1.0);
+        let steer = (2.0 * off([s.x, s.z], s.heading, to).sin() / reach * v.max(3.0).powi(2) / (5.5 * crate::scooter::CARVE)).clamp(-1.0, 1.0);
         Controls { throttle: ((self.pace - v) * 0.5 + 0.12).clamp(0.0, 1.0), brake: if v > self.pace + 1.5 { 0.3 } else { 0.0 }, steer }
     }
 
     /// Their feet, from `p` facing `heading`.
     pub fn walk(&mut self, p: P, heading: f32) -> Stroll {
         let Some(to) = self.ahead(p, 1.2) else { return Stroll::default() };
-        Stroll { forward: self.pace / crate::people::WALK, turn: (off(p, heading, to) * 1.2).clamp(-1.0, 1.0), run: false }
+        Stroll { forward: self.pace / crate::people::WALK, turn: (off(p, heading, to) * 1.2).clamp(-1.0, 1.0), run: false, ..Stroll::default() }
     }
 }
 

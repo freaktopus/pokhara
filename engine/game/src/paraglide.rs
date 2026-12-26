@@ -993,7 +993,7 @@ fn draw(
 
 /// The views from the air: behind and a little over the pilot with the whole wing in sight, leaning with its swing;
 /// or the pilot's own, risers and hands in front.
-fn view(player: Res<Player>, flight: Option<ResMut<Flight>>, ground: Option<Res<Ground>>, hills: Option<Res<Skyline>>, time: Res<Time>, mut camera: Query<&mut Transform, With<FollowCamera>>) {
+fn view(player: Res<Player>, flight: Option<ResMut<Flight>>, ground: Option<Res<Ground>>, hills: Option<Res<Skyline>>, time: Res<Time>, chase: Res<crate::camera::Chase>, mut camera: Query<&mut Transform, With<FollowCamera>>) {
     let (Some(mut flight), Some(ground)) = (flight, ground) else { return };
     if player.vehicle != Vehicle::Paraglider {
         return;
@@ -1003,12 +1003,13 @@ fn view(player: Res<Player>, flight: Option<ResMut<Flight>>, ground: Option<Res<
     let off = w.heading - fl.gaze;
     fl.gaze += off.sin().atan2(off.cos()) * (1.0 - (-time.delta_secs() * 2.2).exp());
     let at = Vec3::new(w.x, w.y, w.z);
+    let [round, tilt] = chase.0.looked();
     let floor = |p: Vec3| vehicles::floor(&ground.0, hills.as_deref(), p.x, p.z);
     for mut t in &mut camera {
         if fl.first_person {
             let turn = Quat::from_rotation_y(w.heading) * Quat::from_rotation_z(w.bank * 0.7) * Quat::from_rotation_x(w.pitch * 0.6);
             t.translation = at + CLIP + turn * Vec3::new(0.0, 0.36, 0.5);
-            t.rotation = turn * Quat::from_rotation_y(w.bank * 0.25) * Quat::from_rotation_x(-0.02); // looking into the turn
+            t.rotation = turn * Quat::from_rotation_y(w.bank * 0.25 + round) * Quat::from_rotation_x(-0.02 - tilt); // looking into the turn
             continue;
         }
         let ahead = Vec3::new(-fl.gaze.sin(), 0.0, -fl.gaze.cos());
@@ -1016,9 +1017,12 @@ fn view(player: Res<Player>, flight: Option<ResMut<Flight>>, ground: Option<Res<
         // On the launch, higher and further back: the wing laid out in front of us, the lake beyond.
         let k = if w.phase == Phase::Air { ease((w.flown / 4.0).min(1.0)) } else { 0.0 };
         let mut eye = at - ahead * mix(15.5, 12.5, k) + Vec3::Y * mix(3.0, 3.4, k) + right * (mix(3.5, 0.0, k) + w.bank * 2.5);
+        // Looking round, the camera and what it looks at go round the pilot together.
+        let turn = Quat::from_rotation_y(round) * Quat::from_axis_angle(right, -tilt);
+        eye = at + turn * (eye - at);
         eye.y = eye.y.max(floor(eye) + mix(2.8, 1.6, k));
-        *t = Transform::from_translation(eye).looking_at(at + ahead * 6.0 + Vec3::Y * mix(2.6, 3.4, k), Vec3::Y);
-        t.rotate_local_z(w.bank * 0.3);
+        *t = Transform::from_translation(eye).looking_at(at + turn * (ahead * 6.0 + Vec3::Y * mix(2.6, 3.4, k)), Vec3::Y);
+        t.rotate_local_z(w.bank * 0.3 * round.cos());
     }
 }
 

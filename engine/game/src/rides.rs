@@ -20,8 +20,9 @@ use saptara_rides::forge::Forge;
 use saptara_rides::{electric, four, paint, sights, street, thin, two};
 use saptara_sim::scooter::{self, Build, Scooter, WHEEL};
 use saptara_sim::seed::hash;
+use saptara_sim::traffic::Class;
 
-use crate::vehicles::{BrakeLight, CarBody, Garage};
+use crate::vehicles::{BrakeLight, CAR, CarBody, Garage, SCOOTER};
 use crate::{Input, Player, Rider, ScooterBody, Vehicle};
 
 pub fn plugin(app: &mut App) {
@@ -78,17 +79,43 @@ impl Level {
 /// What the player rides and drives, from the page's `choose_ride`.
 #[derive(Resource)]
 pub(crate) struct Choice {
-    bike: Kind,
-    car: Kind,
+    pub(crate) bike: Kind,
+    pub(crate) car: Kind,
+    /// Their own two, and how the bike and the car they have now are painted when those are somebody else's.
+    own: [Kind; 2],
+    coats: [Option<Look>; 2],
 }
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { bike: BIKES[0], car: CARS[0] }
+        Choice { bike: BIKES[0], car: CARS[0], own: [BIKES[0], CARS[0]], coats: [None; 2] }
     }
 }
 
 impl Choice {
+    /// The player takes a `kind` painted like this off the street.
+    pub(crate) fn take(&mut self, kind: Kind, look: Look) {
+        let two = kind.bike().is_some();
+        *if two { &mut self.bike } else { &mut self.car } = kind;
+        self.coats[!two as usize] = Some(look);
+    }
+
+    /// Back to their own bike, or car. Whether they had another.
+    pub(crate) fn own_again(&mut self, car: bool) -> bool {
+        *if car { &mut self.car } else { &mut self.bike } = self.own[car as usize];
+        self.coats[car as usize].take().is_some()
+    }
+
+    /// Whether they ride a bike that isn't their own.
+    pub(crate) fn taken(&self) -> bool {
+        self.coats[0].is_some()
+    }
+
+    /// The paint of the bike or the car they have now.
+    pub(crate) fn look(&self, car: bool) -> Look {
+        self.coats[car as usize].unwrap_or_else(|| own_look(if car { self.car } else { self.bike }))
+    }
+
     /// How the chosen two-wheeler rides.
     pub(crate) fn build(&self) -> &'static Build {
         match self.bike {
@@ -108,9 +135,9 @@ const CARS: [Kind; 5] = [Kind::Hatch, Kind::Crossover, Kind::Compact, Kind::Coup
 fn choose(mut choice: ResMut<Choice>) {
     if let Some([bike, car]) = crate::inbox().ride.take()
         && let (Some(&bike), Some(&car)) = (BIKES.get(bike as usize), CARS.get(car as usize))
-        && (bike, car) != (choice.bike, choice.car)
+        && [bike, car] != choice.own
     {
-        *choice = Choice { bike, car };
+        *choice = Choice { bike, car, own: [bike, car], coats: [None; 2] };
     }
 }
 
@@ -191,6 +218,38 @@ impl Kind {
             Plan::Two(b) => Some(b),
             Plan::Four(_) => None,
         }
+    }
+
+    /// What it is in a crash and to the traffic: its size and weight.
+    pub(crate) fn class(self) -> Class {
+        match self {
+            Kind::Scooter => Class::Scooter,
+            Kind::Commuter | Kind::Classic | Kind::Roadster | Kind::Naked => Class::Motorbike,
+            Kind::Hatch | Kind::Crossover | Kind::Compact | Kind::Coupe | Kind::Tourer => Class::Hatchback,
+            Kind::Taxi => Class::Taxi,
+            Kind::Microbus => Class::Microbus,
+            Kind::Minibus => Class::Minibus,
+            Kind::Tempo => Class::Tempo,
+            Kind::CityBus => Class::CityBus,
+            Kind::Tipper => Class::Tipper,
+        }
+    }
+
+    /// It as circles for house walls and feet: offset along its heading and radius, metres, the nose first.
+    pub(crate) fn hull(self) -> &'static [(f32, f32)] {
+        match self.class() {
+            Class::Scooter | Class::Motorbike => &SCOOTER,
+            Class::Hatchback | Class::Taxi | Class::Tempo => &CAR,
+            Class::Microbus => &[(1.4, 0.92), (0.0, 0.92), (-1.4, 0.92)],
+            Class::Minibus => &[(2.45, 1.12), (0.8, 1.12), (-0.8, 1.12), (-2.45, 1.12)],
+            Class::Tipper => &[(1.8, 1.22), (0.0, 1.22), (-1.8, 1.22)],
+            Class::CityBus => &[(3.25, 1.27), (1.1, 1.27), (-1.1, 1.27), (-3.25, 1.27)],
+        }
+    }
+
+    /// Which of the page's cars it sounds like.
+    pub(crate) fn voice(self) -> usize {
+        CARS.iter().position(|&c| c == self).unwrap_or(0)
     }
 
     /// Its contact shadow's width and length, metres.
@@ -341,6 +400,15 @@ impl Rides {
         Rides { finish, models, stop_lamp, contact }
     }
 
+    /// A machine left standing, at this level of detail: a two-wheeler on its stand, a car from afar with its wheels.
+    pub(crate) fn stood(&self, kind: Kind, detail: usize) -> &Handle<Mesh> {
+        let m = self.model(kind);
+        match &m.parked {
+            Some(p) if detail < 2 => &p[detail],
+            _ => &m.lods[detail.min(LODS - 1)],
+        }
+    }
+
     pub fn model(&self, kind: Kind) -> &Model {
         &self.models[kind as usize]
     }
@@ -435,9 +503,9 @@ fn outfit(mut commands: Commands, rides: Res<Rides>, choice: Res<Choice>, roots:
         for &c in children.into_iter().flatten().filter(|c| old.contains(**c)) {
             commands.entity(c).despawn();
         }
-        dress(&mut commands, &rides, e, if is_scooter { choice.bike } else { choice.car });
+        dress(&mut commands, &rides, e, if is_scooter { choice.bike } else { choice.car }, choice.look(!is_scooter));
         if !is_scooter && choice.car == Kind::Hatch {
-            let lamp = (Mesh3d(rides.stop_lamp.clone()), MeshMaterial3d(rides.finish.clone()), own_look(Kind::Hatch).tag(false, false), Transform::default(), Part::Sprung, Visibility::Hidden, BrakeLight);
+            let lamp = (Mesh3d(rides.stop_lamp.clone()), MeshMaterial3d(rides.finish.clone()), choice.look(true).tag(false, false), Transform::default(), Part::Sprung, Visibility::Hidden, BrakeLight);
             commands.entity(e).with_child(lamp);
         }
     }
@@ -451,7 +519,7 @@ pub(crate) fn machine(r: u8, car: bool) -> Kind {
 }
 
 /// How a player's own `kind` is painted.
-fn own_look(kind: Kind) -> Look {
+pub(crate) fn own_look(kind: Kind) -> Look {
     let (paint, stripe, plate, metallic) = match kind {
         Kind::Classic => ([0.24, 0.27, 0.19], 5, 3, false),
         Kind::Commuter => ([0.07, 0.07, 0.08], 3, 3, false),
@@ -468,8 +536,7 @@ fn own_look(kind: Kind) -> Look {
 }
 
 /// Builds a `kind` with moving parts onto `root`.
-pub(crate) fn dress(commands: &mut Commands, r: &Rides, root: Entity, kind: Kind) {
-    let look = own_look(kind);
+pub(crate) fn dress(commands: &mut Commands, r: &Rides, root: Entity, kind: Kind, look: Look) {
     let part = |mesh: &Handle<Mesh>, part: Part| (Mesh3d(mesh.clone()), MeshMaterial3d(r.finish.clone()), look.tag(false, false), Transform::default(), part);
     let wheel = |w: &Wheel| part(&w.mesh, Part::Wheel { at: w.at, radius: w.radius, rest: w.rest, front: w.at.z < 0.0 });
     let m = r.model(kind);
@@ -598,6 +665,26 @@ pub fn park(foot: Vec3, dir: Vec3, pick: f32) {
     spots.get_or_insert_default().insert([(foot.x * 10.0) as i32, (foot.z * 10.0) as i32], (foot, dir, pick));
 }
 
+/// Which two-wheeler stands at a spot, and how it is painted: as on Lakeside's kerbs, mostly scooters and commuters,
+/// the bigger machines among them.
+pub(crate) fn parked_kind(pick: f32) -> (Kind, Look) {
+    let i = (pick * 9_973.0) as i32;
+    let kind = [Kind::Scooter, Kind::Commuter, Kind::Classic, Kind::Scooter, Kind::Commuter, Kind::Naked, Kind::Scooter, Kind::Roadster, Kind::Commuter][i as usize % 9];
+    (kind, kind.look(i))
+}
+
+impl Row {
+    /// Takes the one at `k` of the nearest off its spot, for good (until the city there is built again).
+    pub(crate) fn take(&mut self, k: usize) -> (Vec3, Vec3, f32) {
+        let (_, foot, dir, pick) = self.near.remove(k);
+        if let Some(spots) = &mut *SPOTS.lock().unwrap_or_else(|e| e.into_inner()) {
+            spots.remove(&[(foot.x * 10.0) as i32, (foot.z * 10.0) as i32]);
+        }
+        self.next = 0.0;
+        (foot, dir, pick)
+    }
+}
+
 /// Forgets them all: a new city.
 pub fn clear_parked() {
     *SPOTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -656,20 +743,14 @@ fn show_row(
             continue;
         };
         seen.set_if_neq(Visibility::Inherited);
-        let i = (pick * 9_973.0) as i32;
-        // As on Lakeside's kerbs: mostly scooters and commuters, the bigger machines among them.
-        let kind = [Kind::Scooter, Kind::Commuter, Kind::Classic, Kind::Scooter, Kind::Commuter, Kind::Naked, Kind::Scooter, Kind::Roadster, Kind::Commuter][i as usize % 9];
+        let (kind, look) = parked_kind(pick);
         // The spot changes hands as the player moves, so what was there says nothing: no slack at the edges.
         let detail = level.detail(d, LODS);
-        let m = rides.model(kind);
-        let want = match &m.parked {
-            Some(p) if detail < 2 => &p[detail],
-            _ => &m.lods[detail],
-        };
+        let want = rides.stood(kind, detail);
         if mesh.0 != *want {
             mesh.0 = want.clone();
         }
-        tag.set_if_neq(kind.look(i).tag(false, false));
+        tag.set_if_neq(look.tag(false, false));
         t.set_if_neq(Transform::from_translation(p).with_rotation(Quat::from_rotation_y((-dir.x).atan2(-dir.z))));
         // Far ones have their contact shadow only.
         if (b.detail < 2) != (detail < 2) {

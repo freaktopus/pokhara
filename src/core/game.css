@@ -147,6 +147,17 @@
   transform-origin: 0 0;
 }
 
+/* The camera under the lake: green, and only what is close shows. */
+.game-view.is-under::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(40 112 106 / 0.94) 26%, rgb(24 84 84 / 0.88) 40%, transparent 60%),
+    radial-gradient(circle at 50% 62%, rgb(24 84 84 / 0.45), rgb(8 44 50 / 0.92) 70%);
+  pointer-events: none;
+}
+
 #saptara-game {
   display: block;
   width: 100%;

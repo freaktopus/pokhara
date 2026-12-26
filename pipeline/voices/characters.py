@@ -97,7 +97,7 @@ def pitch(audio: np.ndarray, rate: int) -> float:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--who", required=True, help="a character's id, or a role in content/voices.json")
+    ap.add_argument("--who", required=True, help="a character's id, a role in content/voices.json, or host (content/host.json)")
     ap.add_argument("--only", default="", help="comma-separated line ids")
     ap.add_argument("--takes", type=int, default=6)
     ap.add_argument("--again", action="store_true", help="make the voice anew, after changing its pitch, size or length")
@@ -114,6 +114,9 @@ def main() -> int:
     street = json.loads((ROOT / "content/voices.json").read_text(encoding="utf-8"))
     cast |= street["voices"]
     spoken = spoken + [l | {"tag": "street"} for l in street["lines"]]
+    host = json.loads((ROOT / "content/host.json").read_text(encoding="utf-8"))
+    cast["host"] = host["voice"]
+    spoken = spoken + [l | {"who": "host", "tag": l["on"]} for l in host["lines"]]
     voice = cast[args.who]
     lines = sorted((l for l in spoken if l["who"] == args.who), key=lambda l: (l["tag"].startswith(RARE), "when" in l))
     judge = Judge()

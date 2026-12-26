@@ -39,8 +39,8 @@ export interface NepalHost {
   lang(): Lang;
   announce(message: string): void;
   progress(share: number): void;
-  /** The page is somewhere else now; `city` is where Play would go. */
-  changed(mode: Mode, city: string | null): void;
+  /** The page is somewhere else now; `city` is where Play would go, `province` the one chosen. */
+  changed(mode: Mode, city: string | null, province: string | null): void;
   chooseStart(city: string): Promise<string | null>;
   fail(message: string, retry: () => void): void;
 }
@@ -198,7 +198,7 @@ export async function createNepal(host: NepalHost): Promise<Nepal> {
     main.classList.toggle('in-city', next === 'city');
     enter.hidden = next !== 'city';
     region.hidden = next === 'city' || next === 'title';
-    host.changed(next, next === 'city' ? CITIES[current].city.id : null);
+    host.changed(next, next === 'city' ? CITIES[current].city.id : null, PROVINCES[chosen]?.id ?? null);
   }
   // The province under the pointer glows, and so does the selected one.
   function relight(): void {

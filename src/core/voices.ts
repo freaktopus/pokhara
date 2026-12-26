@@ -120,6 +120,8 @@ export interface Voices {
   /** The hour of the day (0-24) for greetings; midday until set. */
   hour: number;
   readonly speaking: boolean;
+  /** Set while someone else has the floor (host.ts): nobody starts a line. */
+  hushed: boolean;
 }
 
 export function createVoices(seed = 20261127): Voices {
@@ -130,6 +132,7 @@ export function createVoices(seed = 20261127): Voices {
   let ctx: BaseAudioContext | null = null, panner: PannerNode | null = null;
   let houses: ArrayLike<number>[] = [], speaking: AudioBufferSourceNode | null = null;
   let busy = false; // a line is loading or playing: one at a time, even when a download is slow
+  let hushed = false;
   let paused = true, muted = false, visit = 0, frame = 0, scanned = -1, wallAt = Infinity;
   let px = 0, py = 0, pz = 0, heading = 0;
 
@@ -226,7 +229,7 @@ export function createVoices(seed = 20261127): Voices {
   }
 
   function speak(character: string | null, tag: Tag): boolean {
-    if (paused || busy) return false;
+    if (paused || busy || hushed) return false;
     const i = character === null ? who : CAST.findIndex((c) => c.id === character);
     const place = places[i];
     if (i < 0 || !place || Math.hypot(place[0] - px, place[1] - pz) > EARSHOT) return false;
@@ -336,7 +339,7 @@ export function createVoices(seed = 20261127): Voices {
       }
       if (away < EARSHOT && ctx && !muted) meet(who);
       if (speaking) return aim(ctx!.currentTime);
-      if (busy) return;
+      if (busy || hushed) return;
       const tag = chatter.take(played, who, away, st[5] === 2 ? Infinity : Math.abs(st[3]), st[5] < 2);
       if (tag && speak(CAST[who].id, tag)) return;
       if (away < GREET || muted || !ctx) return; // in a character's company nobody else calls out
@@ -385,6 +388,12 @@ export function createVoices(seed = 20261127): Voices {
     },
     set hour(h) {
       hour = h;
+    },
+    get hushed() {
+      return hushed;
+    },
+    set hushed(on) {
+      hushed = on;
     },
     get speaking() {
       return !!speaking;

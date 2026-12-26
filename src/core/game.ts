@@ -25,6 +25,7 @@ import { createGarage } from './garage';
 import { createWardrobe, type Wardrobe } from './wardrobe';
 import { createGames, type Games } from './games/host';
 import { startPassport } from './book';
+import { createGaze } from './gaze';
 import { createPicture, quality } from './quality';
 import { createSlowNote } from './quality-ui';
 import { createSky, type SkyControl, type SkyEngine } from './sky';
@@ -33,6 +34,7 @@ import { unpackBuildings } from './streets';
 import { createGameSound, type Place } from './sound';
 import { createRadio } from './radio';
 import { createTouch, type Touch } from './touch';
+import { createHost } from './host';
 import { createVoices } from './voices';
 import { warmShaders } from './warm';
 
@@ -55,6 +57,9 @@ export interface CityStart {
   at: [number, number];
   start?: string;
 }
+
+/** Of `take_events()`: the player's car is now another, which sounds like the page's car `a`; the camera is under the lake (`a` 1) or out of it. */
+const CAR_TAKEN = 33, UNDER = 34;
 
 /** The engine's exports (engine/game/src/lib.rs), as wasm-bindgen writes them. */
 interface Engine extends GlideEngine, SkyEngine {
@@ -83,6 +88,7 @@ interface Engine extends GlideEngine, SkyEngine {
   others_on_screen(): Float32Array;
   set_emote(id: number): void;
   take_events(): Float32Array;
+  look_round(left: number, up: number): void;
   sounds_near?(): Float32Array; // an older engine has none
   choose_flight(kind: number): void;
   choose_ride(bike: number, car: number): void;
@@ -364,6 +370,7 @@ let passport: ReturnType<typeof startPassport> | null = null; // the book of sta
 let wardrobe: Wardrobe | null = null; // what the player wears (wardrobe.ts)
 let radio: ReturnType<typeof createRadio> | null = null; // the car radio (radio.ts)
 let voices: ReturnType<typeof createVoices> | null = null; // shopkeepers and passers-by (voices.ts)
+let greeter: ReturnType<typeof createHost> | null = null; // who welcomes the player (host.ts)
 let sky: SkyControl | null = null; // the hour and the weather (sky.ts)
 let panel: MapPanel | null = null; // the full map's areas (areas.ts), one per visit
 let picture: ReturnType<typeof createPicture> | null = null; // the engine's canvas on screen (quality.ts)
@@ -472,10 +479,14 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
   street.buildings(layers.buildings);
   const people = street.cast(city.lang, (at) => groundAt(ground, at), onScreen(m));
   dialog.before(people.el);
+  const guide = (greeter ??= createHost());
+  guide.start(city.lang);
+  dialog.before(guide.el);
   // The city stands still behind the full map and behind a place's game.
   const wake = () => {
     const to = sound.resume();
     street.resume(to);
+    guide.resume(to);
   };
   const rest = (on: boolean) => {
     if (on) {
@@ -483,6 +494,7 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
       sound.pause();
       tuner.pause();
       street.pause();
+      guide.pause();
     } else {
       m.resume();
       wake();
@@ -565,6 +577,11 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
   social = createSocial(passport?.engine ?? games.engine, city.lang, s.querySelector<HTMLCanvasElement>('#saptara-game')!, sound.cue, (ev) => {
     glide?.events(ev);
     sound.events(ev);
+    guide.events(ev);
+    for (let i = 0; i + 2 < ev.length; i += 3) {
+      if (ev[i] === CAR_TAKEN) sound.car(ev[i + 1]);
+      else if (ev[i] === UNDER) s.querySelector('.game-view')!.classList.toggle('is-under', ev[i + 1] === 1);
+    }
     for (let k = 0; k + 2 < ev.length; k += 3) if (ev[k] === 30 && (ev[k + 2] === 1 || ev[k + 2] === 2)) bumped = 0;
   });
   if (passport) social.el.querySelector('.social-bar')!.append(passport.button);
@@ -666,6 +683,15 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
   const teacher = createTeacher(storage());
   const hintEl = s.querySelector<HTMLElement>('.game-hint')!;
   hintEl.hidden = true;
+  const canvas = s.querySelector<HTMLElement>('#saptara-game')!;
+  const gaze = createGaze(
+    canvas,
+    (left, up) => {
+      m.look_round(left, up);
+      teacher.used('Mouse', m.state()[5]);
+    },
+    () => menu?.open('pause'),
+  );
   let hint: Hint | null = null;
   let night = s.classList.contains('is-night');
   let since = 0, bumped = Infinity, riding = -1, was = performance.now();
@@ -710,8 +736,10 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
     sound.pause();
     tuner.off();
     street.pause();
+    guide.pause();
     m.pause();
     cancelAnimationFrame(hud);
+    gaze.stop();
     s.classList.remove('is-on');
     onExit();
   };
@@ -749,6 +777,7 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
     speed.textContent = String(Math.round(Math.abs(st[3]) * 3.6));
     games?.update(st);
     const busy = mapOpen || !!menu?.page || !!passport?.open || !!games?.playing || !!wardrobe?.open;
+    gaze.frame(busy);
     glide?.frame(st);
     if (!games?.playing) map.radar(st[0], st[2], st[4]);
     if (now - heard > 100) {
@@ -758,11 +787,13 @@ function enter(m: Engine, ground: Ground, city: CityStart, host: HTMLElement, on
     const air = sky?.frame();
     const dark = !!air && air.night > 0.5;
     if (dark !== night) s.classList.toggle('is-night', (night = dark));
-    sound.update(st, tuner.playing, street.speaking, air);
+    sound.update(st, tuner.playing, street.speaking || guide.speaking, air);
     social?.frame(st);
     passport?.frame(st, !mapOpen && !games?.playing && !document.documentElement.classList.contains('is-arriving')); // the stamp waits until you are there
     touch?.frame(st[5]);
     wardrobe?.frame(st);
+    guide.frame(st, air, street.speaking || busy);
+    street.hushed = guide.busy;
     street.update(st);
     if (st[5] !== 1) tuner.off(); // out of the car: the radio stays in it
     const dt = Math.min(0.1, (now - was) / 1000);

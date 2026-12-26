@@ -14,9 +14,9 @@ Ride, row, fly and walk through a real Pokhara, Nepal: its streets and 96,000 bu
 
 You start on a scooter on Lakeside Road. Press **M** for the map, click **anywhere**, then **Go there now**: you land on the nearest road, in a boat on the lake, or on foot up a hill.
 
-- Ride scooters, motorbikes and cars, paddle a boat, fly a plane from the airport, or paraglide from Sarangkot.
+- Take any car, motorbike or boat you walk or swim up to (**F**), swim and dive in the lake, paddle a boat, fly a plane from the airport, or paraglide from Sarangkot.
 - Play bagh-chal, fly kites (changa), collect passport stamps, and find the hidden places marked with dashed rings.
-- **W A S D** or the arrows move you. The keys for everything else are in the pause menu (**Esc**). On a phone, the controls are on the screen.
+- **W A S D** or the arrows move you, **Shift** runs, and the mouse looks round (click first). The keys for everything else are in the pause menu (**Esc**). On a phone, the controls are on the screen.
 
 It needs a current browser with WebGL 2. The first visit downloads about 20 MB and takes a while to get ready; later visits are quicker. If it is slow, choose lower graphics in Settings. The live site is single-player: the shared-world server is in `engine/server`, but isn't hosted.
 

@@ -1,6 +1,7 @@
 //! Boating on Phewa: doongas (the lake's long wooden rowing boats, built from code after photos of the real
 //! ones) moored in rows at the Lakeside boat stands and the island's ghat; on foot at a stand, F takes one and
-//! the player paddles it about (W S paddle, A D turn, F gets off near the shore or a jetty, at the nearest stand);
+//! the player paddles it about (W S paddle, A D turn, F gets off near the shore or a jetty, at the nearest stand, and out
+//! on the lake jumps in to swim). Any other boat within reach can be taken with F too, and boats knock each other about;
 //! and life on the lake: boatmen paddling tourists about, and a ferry to Tal Barahi's jetty. The handling, the
 //! shoreline and the paddler's pose are `saptara_sim::boat`; the stands and the painted names come
 //! from the page (content/boats.json, `set_places`).
@@ -16,14 +17,16 @@ use saptara_sim::Controls;
 use saptara_sim::boat::{self, Boat, FLOOR, HULL, LENGTH, PADDLE, SEATED, Water};
 use saptara_sim::people::{self, Pose, Walker};
 use saptara_sim::seed::hash;
+use saptara_sim::swim::Swimmer;
 use saptara_sim::shape::P;
 
 use crate::city::Streets;
 use crate::foot::{self, Body, Feet, Paved};
 use crate::figure::{self, Cast, Figure};
 use crate::ghat::Ghat;
+use crate::feel::{Feel, Hit};
 use crate::hear::{self, Sounding};
-use crate::vehicles::{self, Garage, Obstacles};
+use crate::vehicles::{Garage, Obstacles};
 use crate::world::Terrain;
 use crate::{Ground, Input, Player, Rider, Vehicle};
 
@@ -95,12 +98,49 @@ pub(crate) struct Rowing {
     boat: Boat,
     pub root: Entity,
     rig: Rig,
+    /// What boat it is, and the parts that show it.
+    fit: Fit,
+    shell: Vec<Entity>,
+    /// On the lake, whether or not the player is in it; else it waits at a stand, unseen.
+    afloat: bool,
+}
+
+/// What a boat looks like: its paint, painted name and canopy, or which of the roofed boats it is.
+#[derive(Clone, Copy, Default)]
+struct Fit {
+    scheme: usize,
+    name: Option<usize>,
+    canopy: Option<usize>,
+    raft: Option<usize>,
+}
+
+impl Fit {
+    /// Its hull as circles where it lies.
+    fn hull(self, at: P, heading: f32) -> Vec<(P, f32)> {
+        match self.raft {
+            Some(_) => [-1.9, 0.0, 1.9].map(|a| ([at[0] - heading.sin() * a, at[1] - heading.cos() * a], 1.7)).to_vec(),
+            None => boat::hull(at[0], at[1], heading).collect(),
+        }
+    }
 }
 
 impl Rowing {
+    /// The player's boat is now this one, where it lies. The one they had stays on the lake, if it was there.
+    fn change(&mut self, commands: &mut Commands, kit: &Kit, lake: &mut Lake, fit: Fit, boat: Boat) {
+        if self.afloat {
+            kit.moor(commands, lake, self.fit, [self.boat.x, self.boat.z], self.boat.heading);
+        }
+        for e in self.shell.drain(..) {
+            commands.entity(e).despawn();
+        }
+        let (parts, name) = kit.shell(commands, self.root, fit);
+        self.shell.extend(parts.into_iter().chain(name));
+        (self.fit, self.boat, self.afloat) = (fit, boat, true);
+    }
+
     /// The player in this boat at `at`, still.
     pub(crate) fn set_out(&mut self, at: P, heading: f32, lake: &Lake) -> Player {
-        self.boat = Boat::new(at[0], at[1], heading);
+        (self.boat, self.afloat) = (Boat::new(at[0], at[1], heading), true);
         boating(&self.boat, lake.level)
     }
 
@@ -134,6 +174,8 @@ pub(crate) struct Fleet {
     circles: Vec<(P, f32)>,
     /// The hulls one boatman gives way to and keeps off: everyone else's (refilled for each).
     others: Vec<(P, f32)>,
+    /// Where two boats just met, for a splash.
+    splash: Option<P>,
 }
 
 impl Fleet {
@@ -158,6 +200,7 @@ struct Doonga {
     /// Wandering about from a stand; or the ferry's stops: where, how close counts, how long it waits.
     stops: Option<[(P, f32, f32); 3]>,
     home: P,
+    fit: Fit,
 }
 
 /// A moored boat rocking on the water where it was tied.
@@ -165,6 +208,9 @@ struct Doonga {
 struct Moored {
     at: Vec3,
     heading: f32,
+    fit: Fit,
+    /// How it still rolls from a knock, radians.
+    rolling: f32,
 }
 
 /// A boat's parts that cast shadows, while it is near enough for its shadow to show (`CASTING`).
@@ -207,14 +253,41 @@ const STERN_SEAT: f32 = 1.95;
 
 // ---- The player's F -------------------------------------------------------------------------------------------
 
-/// F, before foot.rs sees it: on foot at a boat stand, takes a boat (unless your own scooter, car or plane is right
-/// beside you: foot.rs gets you on that); in a boat, gets off near the shore or a jetty, onto your feet beside the
-/// nearest stand (the boat goes back to it). F in a boat out on the lake does nothing.
-#[allow(clippy::too_many_arguments)]
+/// How far a swimmer of radius `r` at `p` must move to be clear of every boat and the island.
+pub(crate) fn off_boats(lake: &Lake, fleet: Option<&Fleet>, rowing: Option<&Rowing>, p: P, r: f32) -> P {
+    let d = lake.water.off_rocks(p, r, fleet.map_or(&[], |f| &f.circles), [0.0; 2]);
+    match rowing.filter(|w| w.afloat) {
+        Some(w) => {
+            let own: [(P, f32); HULL.len()] = std::array::from_fn(|k| ([w.boat.x - w.boat.heading.sin() * HULL[k].0, w.boat.z - w.boat.heading.cos() * HULL[k].0], HULL[k].1));
+            own.iter().fold(d, |d, &(o, radius)| {
+                let v = [p[0] + d[0] - o[0], p[1] + d[1] - o[1]];
+                let l = v[0].hypot(v[1]).max(1e-4);
+                let more = (radius + r - l).max(0.0) / l;
+                [d[0] + v[0] * more, d[1] + v[1] * more]
+            })
+        }
+        None => d,
+    }
+}
+
+/// A boat F can take.
+#[derive(Clone, Copy)]
+enum Found {
+    Own,
+    Fleet(usize),
+    Moored(Entity),
+}
+
+/// F, before foot.rs sees it: on foot or swimming, takes the nearest boat within `people::ENTER`, or at a boat stand the
+/// one that waits there (unless something on wheels is nearer); in a boat, gets off near the shore or a jetty, onto your
+/// feet beside the nearest stand (the boat goes back to it), and out on the lake jumps in, the boat staying there.
+/// A swimmer by a jetty climbs out.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn take_or_leave(
+    mut commands: Commands,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     time: Res<Time<Virtual>>,
-    lake: Option<Res<Lake>>,
+    lake: Option<ResMut<Lake>>,
     ground: Option<Res<Ground>>,
     obstacles: Option<Res<Obstacles>>,
     paved: Option<Res<Paved>>,
@@ -223,14 +296,17 @@ fn take_or_leave(
     mut player: ResMut<Player>,
     mut feet: Option<ResMut<Feet>>,
     rowing: Option<ResMut<Rowing>>,
+    (fleet, kit): (Option<ResMut<Fleet>>, Option<Res<Kit>>),
+    moored: Query<(Entity, &Moored)>,
+    (life, left, shops): (Res<crate::traffic::Streetlife>, Res<crate::wrecks::Left>, Res<crate::rides::Row>),
 ) {
-    let (Some(lake), Some(ground), Some(mut rowing)) = (lake, ground, rowing) else { return };
+    let (Some(mut lake), Some(ground), Some(mut rowing), Some(mut fleet), Some(kit)) = (lake, ground, rowing, fleet, kit) else { return };
     let visit = VISIT.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|&i| i < lake.stands.len() && player.vehicle == Vehicle::OnFoot);
     if time.is_paused() || !keys.just_pressed(KeyCode::KeyF) && visit.is_none() {
         return;
     }
     let solid = foot::parked(rider.as_deref(), &garage);
-    let land = |i: usize, feet: &mut Feet, player: &mut Player| {
+    let land = |i: usize, lake: &Lake, feet: &mut Feet, player: &mut Player| {
         let at = foot::footing(obstacles.as_deref(), paved.as_deref(), &solid);
         let edge = |p: P| (2.0..ground.0.size_x - 2.0).contains(&p[0]) && (2.0..ground.0.size_z - 2.0).contains(&p[1]);
         let heading = lake.launches[i].1;
@@ -238,36 +314,85 @@ fn take_or_leave(
         feet.walker = Walker::new(p[0], p[1], heading, &ground.0, &at);
         *player = foot::on_foot(&feet.walker);
     };
+    let Some(feet) = feet.as_mut() else { return };
     if let Some(i) = visit {
-        if let Some(feet) = feet.as_mut() {
-            land(i, feet, &mut player);
-        }
+        land(i, &lake, feet, &mut player);
         return;
     }
     let here = [player.pos.x, player.pos.z];
     match player.vehicle {
         Vehicle::Boat => {
-            keys.clear_just_pressed(KeyCode::KeyF); // nobody steps out onto the lake
-            let b = [rowing.boat.x, rowing.boat.z];
-            let (Some(mut feet), Some(i)) = (feet, boat::nearest(&lake.stands, b)) else { return };
-            if !lake.water.can_land(b, &lake.jetties) {
+            keys.clear_just_pressed(KeyCode::KeyF); // the feet mustn't take it straight back
+            let b = &rowing.boat;
+            if lake.water.can_land([b.x, b.z], &lake.jetties) && let Some(i) = boat::nearest(&lake.stands, [b.x, b.z]) {
+                rowing.afloat = false;
+                land(i, &lake, feet, &mut player);
                 return;
             }
-            land(i, &mut feet, &mut player);
+            // Over the side, on whichever has open water.
+            let side = |s: f32| [b.x + b.heading.cos() * s, b.z - b.heading.sin() * s];
+            let p = [1.3, -1.3].map(side).into_iter().find(|&p| lake.water.wet(p) && lake.water.off_rocks(p, 0.3, &fleet.circles, [0.0; 2]) == [0.0; 2]).unwrap_or(side(1.3));
+            let swimmer = Swimmer::new(p[0], p[1], b.heading, 0.0);
+            feet.dive_in(swimmer, lake.level);
+            *player = foot::on_foot(&feet.walker);
         }
         Vehicle::OnFoot => {
-            let Some(i) = boat::stand_near(&lake.stands, here) else { return };
-            let parked = [
-                rider.as_ref().map(|r| ([r.0.x, r.0.z], r.0.heading, &vehicles::SCOOTER[..])),
-                garage.car.as_ref().map(|c| ([c.x, c.z], c.heading, &vehicles::CAR[..])),
-                garage.plane.as_ref().filter(|p| p.on_ground).map(|p| ([p.x, p.z], p.heading, &vehicles::PLANE[..])),
-            ];
-            if people::nearest(here, &parked).is_some() {
-                return;
+            let wheels = foot::parked(rider.as_deref(), &garage).into_iter().chain(crate::wrecks::around(here, &life, &left, &shops)).flatten();
+            let wheels = wheels.map(|(at, h, c)| people::reach(here, at, h, c)).fold(people::ENTER, f32::min);
+            let mut best: (f32, Option<Found>) = (wheels, None);
+            let mut look = |found: Found, x: f32, z: f32, h: f32| {
+                let d = people::reach(here, [x, z], h, &HULL);
+                if d < best.0 {
+                    best = (d, Some(found));
+                }
+            };
+            if rowing.afloat {
+                look(Found::Own, rowing.boat.x, rowing.boat.z, rowing.boat.heading);
+            }
+            for (k, d) in fleet.boats.iter().enumerate() {
+                look(Found::Fleet(k), d.boat.x, d.boat.z, d.boat.heading);
+            }
+            let swimming = feet.swimming();
+            let stand = boat::stand_near(&lake.stands, here).filter(|_| !swimming);
+            if stand.is_none() {
+                // From the bank at a stand, one lying free is handed over instead of one hemmed in by the row.
+                moored.iter().for_each(|(e, m)| look(Found::Moored(e), m.at.x, m.at.z, m.heading));
+            }
+            match best.1 {
+                Some(Found::Own) => {}
+                Some(Found::Fleet(k)) => {
+                    let (fit, boat) = (fleet.boats[k].fit, fleet.boats[k].boat.clone());
+                    fleet.boats[k].elsewhere(&lake, here);
+                    rowing.change(&mut commands, &kit, &mut lake, fit, boat);
+                }
+                Some(Found::Moored(e)) => {
+                    let Ok((_, m)) = moored.get(e) else { return };
+                    let at = [m.at.x, m.at.z];
+                    let own = m.fit.hull(at, m.heading);
+                    lake.water.rocks.retain(|r| !own.contains(r));
+                    commands.entity(e).despawn();
+                    rowing.change(&mut commands, &kit, &mut lake, m.fit, Boat::new(at[0], at[1], m.heading));
+                }
+                None => {
+                    if wheels < people::ENTER {
+                        return; // foot.rs and wrecks.rs have it
+                    }
+                    if let Some(i) = stand {
+                        let (p, h) = lake.launches[i];
+                        let fit = rowing.fit;
+                        rowing.change(&mut commands, &kit, &mut lake, fit, Boat::new(p[0], p[1], h));
+                    } else {
+                        let by_jetty = swimming && lake.jetties.iter().any(|j| (j[0] - here[0]).hypot(j[1] - here[1]) < boat::LAND_REACH);
+                        if by_jetty && let Some(i) = boat::nearest(&lake.stands, here) {
+                            keys.clear_just_pressed(KeyCode::KeyF);
+                            land(i, &lake, feet, &mut player);
+                        }
+                        return;
+                    }
+                }
             }
             keys.clear_just_pressed(KeyCode::KeyF);
-            let (p, h) = lake.launches[i];
-            *player = rowing.set_out(p, h, &lake);
+            *player = boating(&rowing.boat, lake.level);
         }
         _ => {}
     }
@@ -280,16 +405,15 @@ fn boating(b: &Boat, level: f32) -> Player {
 // ---- Each tick ------------------------------------------------------------------------------------------------
 
 fn hull_circles(b: &Boat) -> impl Iterator<Item = (P, f32)> {
-    let f = b.forward();
-    HULL.into_iter().map(move |(along, r)| ([b.x + f[0] * along, b.z + f[1] * along], r))
+    boat::hull(b.x, b.z, b.heading)
 }
 
 /// One fixed tick on the lake: the boatmen's boats, giving way to each other and the player's boat and keeping off
 /// the moored rows, then the player's when aboard.
-fn row(lake: Option<Res<Lake>>, input: Res<Input>, time: Res<Time<Fixed>>, mut player: ResMut<Player>, rowing: Option<ResMut<Rowing>>, fleet: Option<ResMut<Fleet>>) {
+fn row(lake: Option<Res<Lake>>, input: Res<Input>, time: Res<Time<Fixed>>, mut player: ResMut<Player>, rowing: Option<ResMut<Rowing>>, fleet: Option<ResMut<Fleet>>, mut feel: ResMut<Feel>, mut moored: Query<&mut Moored>) {
     let (Some(lake), Some(mut rowing), Some(mut fleet)) = (lake, rowing, fleet) else { return };
     let dt = time.delta_secs();
-    let Fleet { boats, circles, others } = &mut *fleet;
+    let Fleet { boats, circles, others, splash } = &mut *fleet;
     let aboard = player.vehicle == Vehicle::Boat;
     for k in 0..boats.len() {
         others.clear();
@@ -298,7 +422,7 @@ fn row(lake: Option<Res<Lake>>, input: Res<Input>, time: Res<Time<Fixed>>, mut p
                 others.extend(hull_circles(&d.boat));
             }
         }
-        if aboard {
+        if rowing.afloat {
             others.extend(hull_circles(&rowing.boat));
         }
         let d = &mut boats[k];
@@ -306,13 +430,48 @@ fn row(lake: Option<Res<Lake>>, input: Res<Input>, time: Res<Time<Fixed>>, mut p
         d.boat.step(d.boat.give_way(c, others), dt);
         lake.water.keep(&mut d.boat, others);
     }
-    circles.clear();
-    circles.extend(boats.iter().flat_map(|d| hull_circles(&d.boat)));
-    if aboard {
-        let c = crate::travel::boat(&mut rowing.boat).unwrap_or(input.0);
+    if rowing.afloat {
+        let c = if aboard { crate::travel::boat(&mut rowing.boat).unwrap_or(input.0) } else { Controls::default() };
         rowing.boat.step(c, dt);
-        lake.water.keep(&mut rowing.boat, circles);
-        *player = boating(&rowing.boat, lake.level);
+        let mut met = 0.0f32;
+        for d in boats.iter_mut() {
+            met = met.max(boat::ram(&mut rowing.boat, &mut d.boat).unwrap_or(0.0));
+        }
+        circles.clear();
+        circles.extend(boats.iter().flat_map(|d| hull_circles(&d.boat)));
+        let was = rowing.boat.speed.abs();
+        if lake.water.keep(&mut rowing.boat, circles) {
+            met = met.max(was - rowing.boat.speed.abs());
+        }
+        if aboard && met > 0.35 {
+            feel.hit(1.8 * met, Hit::Loose); // wood on wood, louder than its speed
+            let (b, f) = (&rowing.boat, rowing.boat.forward());
+            *splash = Some([b.x + f[0] * LENGTH / 2.0, b.z + f[1] * LENGTH / 2.0]);
+            for mut m in &mut moored {
+                if (m.at.x - b.x).hypot(m.at.z - b.z) < LENGTH + 0.5 {
+                    m.rolling = (0.12 * met).min(0.25);
+                }
+            }
+        }
+        if aboard {
+            *player = boating(&rowing.boat, lake.level);
+        }
+    } else {
+        circles.clear();
+        circles.extend(boats.iter().flat_map(|d| hull_circles(&d.boat)));
+    }
+}
+
+impl Doonga {
+    /// The player took the boat at `here`: its boatman is next seen in another like it, out of sight from there.
+    fn elsewhere(&mut self, lake: &Lake, here: P) {
+        let far = |p: &P| (p[0] - here[0]).hypot(p[1] - here[1]) > PADDLING;
+        let at = match self.stops {
+            Some(stops) => stops.map(|s| s.0).into_iter().find(far).unwrap_or(stops[2].0),
+            None => (1..12).map(|k| wander(lake, self.home, None, self.seed, self.leg + k)).find(far).unwrap_or(self.home),
+        };
+        self.boat = Boat::new(at[0], at[1], self.boat.heading);
+        (self.target, self.wait) = (at, 5.0);
     }
 }
 
@@ -398,6 +557,7 @@ pub(crate) struct Kit {
     hulls: Vec<Handle<Mesh>>,
     names: Vec<Handle<Mesh>>,
     canopies: Vec<Handle<Mesh>>,
+    rafts: Vec<Handle<Mesh>>,
     paddle: Handle<Mesh>,
     paint: Handle<StandardMaterial>,
     cloth: Handle<StandardMaterial>,
@@ -406,24 +566,42 @@ pub(crate) struct Kit {
 
 impl Kit {
     pub fn remote(&self, commands: &mut Commands, id: usize, figure: &Figure, people: &Cast) -> Rowing {
-        let (root, _) = self.spawn(commands, Vec3::ZERO, 0.0, id % PAINTS.len(), Some(id % NAMES as usize), None, false);
+        let fit = Fit { scheme: id % PAINTS.len(), name: Some(id % NAMES as usize), ..default() };
+        let (root, ..) = self.spawn(commands, Vec3::ZERO, 0.0, fit, false);
         commands.entity(root).remove::<Terrain>(); // owned by avatars, not the current city's scenery
-        Rowing { boat: Boat::new(0.0, 0.0, 0.0), root, rig: self.rig(commands, root, figure, people) }
+        Rowing { boat: Boat::new(0.0, 0.0, 0.0), root, rig: self.rig(commands, root, figure, people), fit, shell: Vec::new(), afloat: true }
     }
 
-    /// A doonga's root at `at` facing `heading`, its hull painted `scheme`, maybe with a name and a canopy; and
-    /// its parts that cast shadows.
-    #[allow(clippy::too_many_arguments)]
-    fn spawn(&self, commands: &mut Commands, at: Vec3, heading: f32, scheme: usize, name: Option<usize>, canopy: Option<usize>, visible: bool) -> (Entity, Vec<Entity>) {
+    /// A boat's root at `at` facing `heading`, its parts that cast shadows, and its painted name.
+    fn spawn(&self, commands: &mut Commands, at: Vec3, heading: f32, fit: Fit, visible: bool) -> (Entity, Vec<Entity>, Option<Entity>) {
         let root = commands.spawn((Transform::from_translation(at).with_rotation(Quat::from_rotation_y(heading)), if visible { Visibility::Inherited } else { Visibility::Hidden }, Terrain)).id();
-        let mut casting = vec![commands.spawn((Mesh3d(self.hulls[scheme].clone()), MeshMaterial3d(self.paint.clone()), ChildOf(root))).id()];
-        if let (Some(n), Some(m)) = (name, &self.lettering) {
-            commands.spawn((Mesh3d(self.names[n].clone()), MeshMaterial3d(m.clone()), NotShadowCaster, ChildOf(root)));
+        let (parts, name) = self.shell(commands, root, fit);
+        (root, parts, name)
+    }
+
+    /// The parts of a boat like `fit` on `root`: those that cast shadows, and its painted name.
+    fn shell(&self, commands: &mut Commands, root: Entity, fit: Fit) -> (Vec<Entity>, Option<Entity>) {
+        if let Some(k) = fit.raft {
+            return (vec![commands.spawn((Mesh3d(self.rafts[k].clone()), MeshMaterial3d(self.cloth.clone()), ChildOf(root))).id()], None);
         }
-        if let Some(c) = canopy {
+        let mut casting = vec![commands.spawn((Mesh3d(self.hulls[fit.scheme].clone()), MeshMaterial3d(self.paint.clone()), ChildOf(root))).id()];
+        let name = fit.name.zip(self.lettering.as_ref()).map(|(n, m)| commands.spawn((Mesh3d(self.names[n].clone()), MeshMaterial3d(m.clone()), NotShadowCaster, ChildOf(root))).id());
+        if let Some(c) = fit.canopy {
             casting.push(commands.spawn((Mesh3d(self.canopies[c].clone()), MeshMaterial3d(self.cloth.clone()), ChildOf(root))).id());
         }
-        (root, casting)
+        (casting, name)
+    }
+
+    /// A boat with nobody in it, lying at `c`: every other boat keeps off it.
+    fn moor(&self, commands: &mut Commands, lake: &mut Lake, fit: Fit, c: P, heading: f32) {
+        self.lay(commands, lake.level, fit, c, heading);
+        lake.water.rocks.extend(fit.hull(c, heading));
+    }
+
+    fn lay(&self, commands: &mut Commands, level: f32, fit: Fit, c: P, heading: f32) {
+        let at = Vec3::new(c[0], level, c[1]);
+        let (root, parts, _) = self.spawn(commands, at, heading, fit, true);
+        commands.entity(root).insert((Moored { at, heading, fit, rolling: 0.0 }, Shade { parts, cast: true }));
     }
 
     /// A figure seated on the thwart at `z` (and `x` across), facing the bow; a paddler gets a paddle too.
@@ -469,8 +647,7 @@ fn build(
     let level = streets.level;
     let bed = crate::world::lake_bed(&ground.0, &shore, level); // boats keep to where the water shows
     let top = level - 0.3; // a hull draws 0.16 m, and rocks
-    let floor = level - 4.0;
-    let mut open = Water::new(shore.clone(), Vec::new()).over(ground.0.clone(), bed.clone(), floor, top);
+    let mut open = Water::new(shore.clone(), Vec::new()).over(ground.0.clone(), bed.clone(), level, top);
     let ghats: Vec<Ghat> = stands.iter().map(|&s| Ghat::new(s, &shore)).collect();
     let jetty = island.as_ref().map(|island| {
         open.protect_island(&island.ring, island.jetty);
@@ -497,6 +674,7 @@ fn build(
         hulls: (0..PAINTS.len()).map(|k| meshes.add(hull(&PAINTS[k], k % 2 == 1).mesh())).collect(),
         names: (0..NAMES).map(|k| meshes.add(name_plates(k).mesh())).collect(),
         canopies: CANOPIES.iter().map(|c| meshes.add(canopy(*c).mesh())).collect(),
+        rafts: [0, 1].map(|k| meshes.add(raft(&PAINTS[k * 2]).mesh())).to_vec(),
         paddle: meshes.add(paddle().mesh()),
         paint: paint_material,
         cloth,
@@ -558,26 +736,23 @@ fn build(
     for (k, &(c, h)) in moored.iter().enumerate() {
         let k = k as i32;
         let canopy = (hash(k, 8, 61) < 0.12).then_some((hash(k, 9, 61) * CANOPIES.len() as f32) as usize % CANOPIES.len());
-        let (root, parts) = kit.spawn(&mut commands, Vec3::new(c[0], level, c[1]), h, scheme(k), name(k), canopy, true);
-        commands.entity(root).insert((Moored { at: Vec3::new(c[0], level, c[1]), heading: h }, Shade { parts, cast: true }));
-        let f = [-h.sin(), -h.cos()];
-        circles.extend(HULL.iter().map(|&(along, r)| ([c[0] + f[0] * along, c[1] + f[1] * along], r)));
+        let fit = Fit { scheme: scheme(k), name: name(k), canopy, raft: None };
+        kit.lay(&mut commands, level, fit, c, h);
+        circles.extend(fit.hull(c, h));
     }
     // The roofed boats that take a family across, lying off the story's ghat.
     if let Some(ghat) = ghats.get(STORY) {
-        let rafts = [0, 1].map(|k| meshes.add(raft(&PAINTS[k * 2]).mesh()));
         for (k, (s, x, turn)) in [(7.0, 27.0, 0.5f32), (31.0, 17.0, 1.2), (-9.0, 36.0, -0.7), (47.0, 26.0, 0.9)].into_iter().enumerate() {
             let c = ghat.q + ghat.along * s + ghat.out * x;
             if open.push(c.to_array(), 3.2, &[]) != [0.0, 0.0] {
                 continue;
             }
-            let (at, heading) = (Vec3::new(c.x, level, c.y), f32::atan2(ghat.out.x, ghat.out.y) + turn);
-            let e = commands.spawn((Mesh3d(rafts[k % 2].clone()), MeshMaterial3d(kit.cloth.clone()), Transform::from_translation(at), Moored { at, heading }, Terrain)).id();
-            commands.entity(e).insert(Shade { parts: vec![e], cast: true });
-            circles.extend([-1.9, 0.0, 1.9].map(|a| ([c.x - heading.sin() * a, c.y - heading.cos() * a], 1.7)));
+            let (heading, fit) = (f32::atan2(ghat.out.x, ghat.out.y) + turn, Fit { raft: Some(k % 2), ..default() });
+            kit.lay(&mut commands, level, fit, c.to_array(), heading);
+            circles.extend(fit.hull(c.to_array(), heading));
         }
     }
-    let water = Water::new(shore, circles).over(ground.0.clone(), bed, floor, top);
+    let water = Water::new(shore, circles).over(ground.0.clone(), bed, level, top);
 
     // Who's in the boats.
     // Passengers in life vests; boatmen in a shirt or sweater, as they paddle Phewa.
@@ -617,14 +792,15 @@ fn build(
 
     // The player's boat, waiting at the first stand until taken.
     let (p, h) = launches[0];
-    let (root, _) = kit.spawn(&mut commands, Vec3::new(p[0], level, p[1]), h, 1, Some(0), None, false);
+    let fit = Fit { scheme: 1, name: Some(0), ..default() };
+    let (root, parts, plate) = kit.spawn(&mut commands, Vec3::new(p[0], level, p[1]), h, fit, false);
     let rig = kit.rig(&mut commands, root, &me, &people);
-    commands.insert_resource(Rowing { boat: Boat::new(p[0], p[1], h), root, rig });
+    commands.insert_resource(Rowing { boat: Boat::new(p[0], p[1], h), root, rig, fit, shell: parts.into_iter().chain(plate).collect(), afloat: false });
 
     // The boatmen: some wandering with tourists, and the ferry to Tal Barahi.
     let home = launches[0].0;
     let lake = Lake { water, level, stands, launches, jetties: jetty.into_iter().collect() };
-    let mut fleet = Fleet { boats: Vec::new(), circles: Vec::with_capacity(8 * HULL.len()), others: Vec::with_capacity(8 * HULL.len()) };
+    let mut fleet = Fleet { boats: Vec::new(), circles: Vec::with_capacity(8 * HULL.len()), others: Vec::with_capacity(8 * HULL.len()), splash: None };
     for k in 0..8i32 {
         let ferry = k == 0;
         let stops = match (ferry, ferry_slot, jetty) {
@@ -636,7 +812,8 @@ fn build(
             Some(s) => (s[2].0, f32::atan2(s[2].0[0] - s[1].0[0], s[2].0[1] - s[1].0[1])), // bow out of its slot
             None => (wander(&lake, home, None, k * 7, 0), hash(k, 10, 61) * TAU),
         };
-        let (root, mut casting) = kit.spawn(&mut commands, Vec3::new(start.0[0], level, start.0[1]), start.1, scheme(k + 900), name(k + 900), (ferry || k % 3 == 1).then_some(k as usize % CANOPIES.len()), true);
+        let fit = Fit { scheme: scheme(k + 900), name: name(k + 900), canopy: (ferry || k % 3 == 1).then_some(k as usize % CANOPIES.len()), raft: None };
+        let (root, mut casting, _) = kit.spawn(&mut commands, Vec3::new(start.0[0], level, start.0[1]), start.1, fit, true);
         let rig = kit.rig(&mut commands, root, &boatmen[k as usize % boatmen.len()], &people);
         let still = commands.spawn((Mesh3d(stills[k as usize % boatmen.len()].clone()), MeshMaterial3d(people.material.clone()), Transform::from_translation(rig.seat), Visibility::Hidden, ChildOf(root))).id();
         casting.extend(rig.body.meshes().iter().copied().chain([rig.paddle, still]));
@@ -649,7 +826,7 @@ fn build(
         commands.entity(root).insert(Shade { parts: casting, cast: true });
         let mut boat = Boat::new(start.0[0], start.0[1], start.1);
         boat.stroke = hash(k, 12, 61); // not all in step
-        let mut d = Doonga { boat, root, rig, still, far: false, seed: k * 7, leg: 0, target: start.0, wait: 2.0 + 6.0 * hash(k, 13, 61), stops, home };
+        let mut d = Doonga { boat, root, rig, still, far: false, seed: k * 7, leg: 0, target: start.0, wait: 2.0 + 6.0 * hash(k, 13, 61), stops, home, fit };
         d.target = match stops {
             Some(s) => s[0].0,
             None => wander(&lake, home, Some(start.0), d.seed, 1),
@@ -701,11 +878,12 @@ fn draw(
     rowing: Option<Res<Rowing>>,
     fleet: Option<ResMut<Fleet>>,
     wake: Option<ResMut<Wake>>,
-    moored: Query<(Entity, &Moored)>,
+    mut moored: Query<(Entity, &mut Moored)>,
     mut ripples: Query<(Entity, &mut Ripple, &mut MeshMaterial3d<StandardMaterial>)>,
     mut parts: Query<&mut Transform>,
     mut seen: Query<&mut Visibility>,
     mut shades: Query<(&mut Shade, &GlobalTransform)>,
+    feet: Option<Res<Feet>>,
 ) {
     let (Some(lake), Some(rowing), Some(mut fleet), Some(mut wake)) = (lake, rowing, fleet, wake) else { return };
     let (t, dt) = (time.elapsed_secs(), time.delta_secs());
@@ -716,12 +894,17 @@ fn draw(
     };
     // Beyond these distances a boat's rocking and its boatman's arms are under a pixel or two: they keep still.
     let near = |x: f32, z: f32, reach: f32| (x - player.pos.x).hypot(z - player.pos.z) < reach;
-    show(rowing.root, player.vehicle == Vehicle::Boat);
-    if player.vehicle == Vehicle::Boat {
+    let aboard = player.vehicle == Vehicle::Boat;
+    show(rowing.root, rowing.afloat);
+    show(rowing.rig.body.root, aboard);
+    show(rowing.rig.paddle, aboard);
+    if rowing.afloat {
         if let Ok(mut tr) = parts.get_mut(rowing.root) {
             *tr = place(&rowing.boat, lake.level, t, 0.0);
         }
-        paddle_rig(&rowing.rig, &rowing.boat, &mut parts);
+        if aboard {
+            paddle_rig(&rowing.rig, &rowing.boat, &mut parts);
+        }
     }
     for (k, d) in fleet.boats.iter_mut().enumerate() {
         if let Ok(mut tr) = parts.get_mut(d.root) {
@@ -741,11 +924,15 @@ fn draw(
             paddle_rig(&d.rig, &d.boat, &mut parts);
         }
     }
-    for (e, m) in &moored {
+    for (e, mut m) in &mut moored {
         if near(m.at.x, m.at.z, 120.0)
             && let Ok(mut tr) = parts.get_mut(e)
         {
             *tr = afloat(m.at, m.heading, t, m.at.x * 0.37 + m.at.z * 0.11, None);
+            if m.rolling > 0.001 {
+                tr.rotate_local_z(m.rolling * (4.5 * t).sin());
+                m.rolling *= 1.0 - (1.2 * dt).min(1.0);
+            }
         }
     }
     for (mut shade, at) in &mut shades {
@@ -775,7 +962,17 @@ fn draw(
             tr.translation = Vec3::new(at.x, lake.level + 0.02, at.y);
         }
     };
-    if player.vehicle == Vehicle::Boat {
+    if let Some(at) = fleet.splash.take() {
+        splash(Vec2::from(at), 0.7, 0.9, &mut wake);
+        splash(Vec2::from(at), 0.3, 0.6, &mut wake);
+    }
+    if let Some(at) = feet.as_ref().and_then(|f| f.ripple()) && wake.since > 0.6 {
+        wake.since = 0.0;
+        splash(at, 0.5, 0.3, &mut wake);
+    }
+    if !aboard {
+        wake.since += dt;
+    } else {
         wake.since += dt;
         let f = Vec2::from(b.forward());
         if b.speed.abs() > 0.3 && wake.since > 0.75 / b.speed.abs().max(0.5) {

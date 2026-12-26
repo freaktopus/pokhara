@@ -13,7 +13,7 @@ pub const SKY: Color = Color::srgb(0.70, 0.78, 0.85);
 #[derive(Component)]
 pub struct Terrain;
 
-/// The ground with every sample inside the lake's outline sunk 4 m under the water, as `spawn_terrain` draws it but for
+/// The ground with every sample inside the lake's outline sunk under the water, as `spawn_terrain` draws it but for
 /// the finer bank there.
 pub fn lake_bed(ground: &Heightfield, shore: &[[f32; 2]], level: f32) -> Heightfield {
     let mut bed = ground.clone();
@@ -21,9 +21,9 @@ pub fn lake_bed(ground: &Heightfield, shore: &[[f32; 2]], level: f32) -> Heightf
     for j in 0..bed.rows {
         for i in 0..bed.columns {
             let p = [(i as f32 + 0.5) * bed.cell_x(), (j as f32 + 0.5) * bed.cell_z()];
-            if (lo[0]..=hi[0]).contains(&p[0]) && (lo[1]..=hi[1]).contains(&p[1]) && shape::contains(shore, p) {
+            if (lo[0]..=hi[0]).contains(&p[0]) && (lo[1]..=hi[1]).contains(&p[1]) && let Some(depth) = ground.sunk(shore, p) {
                 let m = &mut bed.metres[j * bed.columns + i];
-                *m = m.min(level - 4.0);
+                *m = m.min(level - depth);
             }
         }
     }

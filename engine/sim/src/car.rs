@@ -166,6 +166,13 @@ impl Car {
         self.settle();
     }
 
+    /// Another vehicle ran into it, or it into one: now it is at `at`, going `vel` over the ground and turning at `spin`.
+    pub fn knocked(&mut self, at: P, vel: P, spin: f32) {
+        let (fx, fz) = self.forward();
+        (self.x, self.z) = (at[0], at[1]);
+        (self.speed, self.slide, self.yaw) = (vel[0] * fx + vel[1] * fz, vel[0] * fz - vel[1] * fx, spin.clamp(-4.0, 4.0));
+    }
+
     /// Ends a slide: a wall took it.
     pub fn straighten(&mut self) {
         (self.slide, self.yaw) = (0.0, 0.0);

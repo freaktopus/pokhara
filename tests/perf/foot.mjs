@@ -154,13 +154,12 @@ console.log('H on foot: new loops', JSON.stringify(onFoot));
 assert.ok(horn.length === 0 || !onFoot.some((n) => horn.includes(n)), 'no horn on foot');
 const [sx, sy, sz, , sh] = await state();
 await look([sx + side[0] * 2.5 - Math.sin(sh) * 1.5, sy + 0.5, sz + side[1] * 2.5 - Math.cos(sh) * 1.5, sx - side[0] * 0.8, sy + 0.4, sz - side[1] * 0.8], 'parked');
-// Turn to face the scooter (on our left) and walk into it.
-await hold(['KeyA'], 650);
-await hold(['KeyW'], 2500);
+// Walk into the scooter, on our left as the camera sees it.
+await hold(['KeyA'], 2500);
 const into = await state();
 console.log('walked into the scooter', JSON.stringify(into));
 await shot('against-scooter');
-await hold(['KeyD'], 650);
+await hold(['KeyD'], 400);
 await hold(['KeyW', 'ShiftLeft'], 1500);
 await page.keyboard.down('KeyW');
 await page.keyboard.down('ShiftLeft');

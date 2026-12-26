@@ -113,6 +113,16 @@ impl Cuts {
 }
 
 impl Heightfield {
+    /// How far under a lake's surface the ground sample at `p` is drawn, for the lake's outline `ring`: well under, but
+    /// only just right by the outline (higher, it stood out as a square of land). None on land.
+    pub fn sunk(&self, ring: &[[f32; 2]], p: [f32; 2]) -> Option<f32> {
+        let by_the_edge = || {
+            let reach = self.cell_x().max(self.cell_z()) / 12.0; // half a part of the finer bank (world.rs `spawn_terrain`)
+            (0..ring.len()).any(|k| crate::people::to_segment(p, ring[k], ring[(k + 1) % ring.len()]) < reach)
+        };
+        crate::shape::contains(ring, p).then(|| if by_the_edge() { 0.05 } else { 4.0 })
+    }
+
     pub fn cuts(&self, ring: &[[f32; 2]]) -> Cuts {
         let mut out = Cuts::default();
         let at = |p: [f32; 2]| [p[0] / self.cell_x() - 0.5, p[1] / self.cell_z() - 0.5];

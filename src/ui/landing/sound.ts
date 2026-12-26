@@ -178,6 +178,13 @@ export function createSound() {
       g.gain.linearRampToValueAtTime(0, t + seconds);
       s.stop(t + seconds + 0.05);
     },
+    /** Where the host speaks (core/host.ts), and the music out of the way while they do; null while no sound may play. */
+    voice(): AudioNode | null {
+      return ready() ? effects : null;
+    },
+    duck(on: boolean): void {
+      if (ctx) music.gain.setTargetAtTime(settings.music * (on ? 0.35 : 1), now(), on ? 0.12 : 0.5);
+    },
     /** A ghantee when something lands: a city ready, Play. */
     chime(): void {
       if (ready()) play(cues.get('ghantee'), effects, 0.21);

@@ -1,4 +1,4 @@
-// The wardrobe: who the player is in the street. It opens from the person themselves (a tap or click on them, or O),
+// The wardrobe: who the player is in the street. It opens from the person themselves (a tap on them, or O; a mouse's click holds the view, gaze.ts),
 // turns the camera to face them, and keeps the choice between visits. Everyone in the same world sees it.
 import './wardrobe.css';
 import data from '../../content/wardrobe.json';
@@ -146,7 +146,7 @@ export function createWardrobe(m: WardrobeEngine, lang: Lang, game: HTMLElement,
   let foot = false;
   let down: { x: number; y: number; at: number; turn: number; id: number } | null = null;
   const onMe = (e: PointerEvent) => {
-    if (!foot || !el.hidden) return false;
+    if (!foot || !el.hidden || e.pointerType === 'mouse') return false;
     const at = game.getBoundingClientRect();
     const box = m.player_on_screen();
     const k = stretch();
@@ -162,7 +162,6 @@ export function createWardrobe(m: WardrobeEngine, lang: Lang, game: HTMLElement,
   }, { signal, capture: true });
   view.addEventListener('pointermove', (e) => {
     if (down && e.pointerId === down.id && !el.hidden) turn = down.turn + (e.clientX - down.x) * 0.01;
-    else if (e.pointerType === 'mouse' && !e.buttons) game.style.cursor = onMe(e) ? 'pointer' : '';
   }, { signal, capture: true });
   view.addEventListener('pointerup', (e) => {
     const d = down;

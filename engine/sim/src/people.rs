@@ -11,11 +11,13 @@ use crate::terrain::Heightfield;
 // ---- Walking -----------------------------------------------------------------------------------------------
 
 /// Metres per second.
-pub const WALK: f32 = 1.4;
-pub const RUN: f32 = 4.0;
+pub const WALK: f32 = 2.0;
+pub const RUN: f32 = 6.0;
 const BACK: f32 = 1.0;
-const ACCEL: f32 = 8.0; // m/s², starting and stopping
+const ACCEL: f32 = 14.0; // m/s², starting and stopping
 const TURN_RATE: f32 = 2.4; // rad/s
+const FACE_EASE: f32 = 12.0; // 1/s, turning to face a way (`Stroll::face`)
+const FACE_RATE: f32 = 11.0; // rad/s, at most
 /// A person as a circle, for the house walls.
 pub const RADIUS: f32 = 0.3;
 /// A jump: metres per second up at take-off, under gravity. About half a metre high, two thirds of a second long.
@@ -30,6 +32,9 @@ pub struct Stroll {
     /// Positive turns left.
     pub turn: f32,
     pub run: bool,
+    /// The heading to turn to, the short way round, instead of `turn`. They slow while it is far off, so
+    /// turning back plants the feet, turns and sets off again.
+    pub face: Option<f32>,
 }
 
 /// What feet can't go into or must stand on: house walls, the lake's outline (may be empty), the raised road
@@ -105,11 +110,17 @@ impl Walker {
     /// whatever is underfoot, or rises and falls through a jump.
     pub fn step(&mut self, c: Stroll, dt: f32, ground: &Heightfield, at: &Footing) {
         let flying = self.air > 0.0 || self.rise > 0.0;
+        let mut ahead = 1.0;
+        if let Some(h) = c.face {
+            self.heading += (angle_to(self.heading, h) * (1.0 - (-FACE_EASE * dt).exp())).clamp(-FACE_RATE * dt, FACE_RATE * dt);
+            ahead = angle_to(self.heading, h).cos().max(0.0);
+        } else {
+            self.heading += c.turn.clamp(-1.0, 1.0) * TURN_RATE * dt;
+        }
         if !flying {
-            let want = if c.forward > 0.0 { c.forward.min(1.0) * if c.run { RUN } else { WALK } } else { c.forward.max(-1.0) * BACK };
+            let want = ahead * if c.forward > 0.0 { c.forward.min(1.0) * if c.run { RUN } else { WALK } } else { c.forward.max(-1.0) * BACK };
             self.speed += (want - self.speed).clamp(-ACCEL * dt, ACCEL * dt);
         }
-        self.heading += c.turn.clamp(-1.0, 1.0) * TURN_RATE * dt;
         let from = [self.x, self.z];
         let mut p = [self.x - self.heading.sin() * self.speed * dt, self.z - self.heading.cos() * self.speed * dt];
         let d = at.off_parked(p);
@@ -446,6 +457,14 @@ pub const SHIN: f32 = 0.46;
 pub const HIPS: f32 = 0.9;
 /// The torso turns about this point (above the hips) to bow and sway.
 pub const WAIST: f32 = 0.92;
+/// The ankle's height over the sole, and the ball of the foot ahead of it, for hips at `HIPS`.
+const ANKLE: f32 = 0.09;
+const BALL: f32 = 0.135;
+/// The gait's own speeds, whatever the player's are: a stroll, whose stride is `STROLL_STRIDE` long, and where
+/// walking has turned into running.
+const STROLL: f32 = 1.4;
+const STROLL_STRIDE: f32 = 1.25;
+const BREAK: [f32; 2] = [2.3, 3.4];
 
 /// How a person holds themselves this moment, as the joint angles the game turns its figure's limbs by. Left
 /// first in each pair. Angles are radians; see `Gait::pose` for what turns which way.
@@ -487,6 +506,9 @@ pub const TALK: u8 = 5;
 pub struct Gait {
     /// Where the left leg is in its stride, 0..1 (the right is half a stride on): 0 as its foot comes down.
     pub phase: f32,
+    /// The speed the stride has settled to, m/s, easing after the real one so setting off and stopping don't
+    /// snap; not a number until first posed.
+    pace: f32,
     /// The emote showing, how far it has blended in (0..1) and how long it has played, seconds.
     emote: u8,
     weight: f32,
@@ -510,7 +532,7 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-/// The thigh's swing and the knee's bend that put the sole `forward` metres ahead of the hip joint and `down`
+/// The thigh's swing and the knee's bend that put the ankle `forward` metres ahead of the hip joint and `down`
 /// metres below it (two-bone IK, the knee bending forward).
 fn reach_foot([a, b]: [f32; 2], forward: f32, down: f32) -> [f32; 2] {
     let d = forward.hypot(down).clamp(0.2, (a + b) * 0.999);
@@ -536,10 +558,84 @@ pub fn bend(root: [f32; 3], target: [f32; 3], a: f32, b: f32, pole: [f32; 3]) ->
     [0, 1, 2].map(|i| root[i] + dir[i] * along + side[i] / l * out)
 }
 
+/// From `a` to `b` over `u` 0..`long`, setting off at `from` and arriving at `to` (each a rate per `u`).
+fn arc(u: f32, long: f32, [a, from]: [f32; 2], [b, to]: [f32; 2]) -> f32 {
+    let s = u / long;
+    mix(a, b, smooth(0.0, 1.0, s)) + long * (from * s * (1.0 - s).powi(8) - to * (1.0 - s) * s.powi(8))
+}
+
+/// How legs `legs` long (hip to knee, knee to ankle) stride at one speed. A foot on the ground is placed first and
+/// the leg reaches for it; in the air the joints swing from how they left the ground to how they meet it again.
+struct Stride {
+    legs: [f32; 2],
+    size: f32,
+    /// Two steps, metres, and the share of them a foot is on the ground: under half is running, with a flight.
+    long: f32,
+    contact: f32,
+    /// How far ahead of the hips the ankle comes down, metres, when in its contact the heel starts to rise (0..1),
+    /// and how far it has turned up over the ball of the foot as that leaves the ground, radians.
+    front: f32,
+    rise: f32,
+    heel: f32,
+    /// The hips' middle height, how far they go up and down from it, metres, and the phase they are lowest at.
+    hips: f32,
+    bob: f32,
+    low: f32,
+    /// The furthest the thigh swings forward and the knee bends, radians, each with when in the swing (0..1).
+    peaks: [[f32; 2]; 2],
+}
+
+impl Stride {
+    fn new(v: f32, legs: [f32; 2], size: f32) -> Self {
+        let run = smooth(BREAK[0], BREAK[1], v);
+        let fast = smooth(3.0, 6.0, v); // from a jog to a full run
+        let brisk = (v / STROLL).min(1.0);
+        // Shorter strides when slow, so a person setting off or stopping shuffles; a runner's quicken a little.
+        let long = size * mix(STROLL_STRIDE * (v / STROLL).sqrt(), 2.0 * v / (2.1 + v / 6.0), run);
+        // The ground a foot covers is as much as the leg can reach, so the faster, the shorter it stays.
+        let contact = (mix(0.77, 0.83, run) * size / long.max(1e-3)).min(0.6);
+        let low = mix(-0.02, contact / 2.0 + 0.01, run);
+        let bob = size * mix(0.021 * brisk, mix(0.018, 0.024, fast), run);
+        let thigh = mix(mix(0.1, 0.5, smooth(0.0, 1.1, v)), mix(0.72, 0.92, fast), run);
+        let knee = mix(mix(0.2, 1.05, smooth(0.0, 0.8, v)), mix(1.55, 1.9, fast), run);
+        Stride { legs, size, long, contact, front: mix(0.33, 0.32, run) * contact * long, rise: mix(0.42, 0.3, run), heel: 0.88 * smooth(0.0, 1.2, v), hips: size * mix(mix(0.893, 0.87, brisk), 0.829, run * (2.0 - run)), bob, low, peaks: [[thigh, mix(0.72, 0.7, run)], [knee, mix(0.33, 0.4, run)]] }
+    }
+
+    /// The hip joints' height, twice down and up a stride: over the leg that carries when walking, in flight running.
+    fn hips(&self, phase: f32) -> f32 {
+        self.hips - self.bob * (2.0 * TAU * (phase - self.low)).cos()
+    }
+
+    /// The thigh and knee of a foot on the ground: flat, then rolling up over its ball.
+    fn stance(&self, p: f32) -> [f32; 2] {
+        let turn = self.heel * ((p / self.contact - self.rise) / (1.0 - self.rise)).max(0.0).powi(2);
+        let ((s, c), a, b) = (turn.sin_cos(), ANKLE * self.size, BALL * self.size);
+        reach_foot(self.legs, self.front - self.long * p + b - b * c + a * s, self.hips(p) - a * c - b * s)
+    }
+
+    /// The thigh and knee at `p` of this leg's own stride.
+    fn leg(&self, p: f32) -> [f32; 2] {
+        if p < self.contact {
+            return self.stance(p);
+        }
+        const H: f32 = 1e-3;
+        let air = 1.0 - self.contact;
+        let u = (p - self.contact) / air;
+        let [off, before, land, after] = [self.contact, self.contact - H, 0.0, H].map(|p| self.stance(p));
+        [0, 1].map(|i| {
+            let [peak, when] = self.peaks[i];
+            // Leaving and landing at the rates the ground moves the leg, so a foot neither snaps up nor stamps.
+            let (left, met) = ([off[i], (off[i] - before[i]) / H * air], [land[i], (after[i] - land[i]) / H * air]);
+            let bend = if u < when { arc(u, when, left, [peak, 0.0]) } else { arc(u - when, 1.0 - when, [peak, 0.0], met) };
+            if i == 1 { bend.max(0.09) } else { bend }
+        })
+    }
+}
+
 impl Gait {
     /// A gait for legs `thigh` and `shin` long (to the sole), metres: shorter legs take shorter strides.
     pub fn with_legs(thigh: f32, shin: f32) -> Self {
-        Gait { phase: 0.0, emote: 0, weight: 0.0, time: 0.0, legs: [thigh, shin] }
+        Gait { phase: 0.0, pace: f32::NAN, emote: 0, weight: 0.0, time: 0.0, legs: [thigh, shin] }
     }
 
     /// The hip joints' height standing straight.
@@ -548,52 +644,46 @@ impl Gait {
     }
 
     /// Moves the stride on by `dt` seconds at `speed` m/s (negative walking backwards), blends toward `emote`
-    /// (0 none), and gives the pose. Feet planted on the ground stay put while the body moves over them: each
-    /// foot's place comes first (a stance on the ground, a swing through the air) and the legs reach for it.
+    /// (0 none), and gives the pose. Feet planted on the ground stay put while the body moves over them: see
+    /// `Stride`.
     pub fn pose(&mut self, speed: f32, emote: u8, dt: f32) -> Pose {
-        let v = speed.abs();
-        let run = smooth(2.0, 3.4, v);
-        // Two steps' length: shorter strides when slow, so a person setting off or stopping shuffles.
+        self.pace = if self.pace.is_nan() { speed } else { self.pace + ((speed - self.pace) * (1.0 - (-dt / 0.12).exp())).clamp(-9.0 * dt, 9.0 * dt) };
+        let v = self.pace.abs();
         let size = self.hips() / HIPS;
-        let stride = size * if v < WALK { 1.25 * (v / WALK).sqrt() } else { mix(1.25, 2.2, ((v - WALK) / (RUN - WALK)).min(1.2)) };
-        if stride > 0.01 {
-            self.phase = (self.phase + speed / stride * dt).rem_euclid(1.0);
-        }
+        let (run, fast) = (smooth(BREAK[0], BREAK[1], v), smooth(3.0, 6.0, v));
+        let ankle = ANKLE * size;
+        let legs = [self.legs[0], self.legs[1] - ankle];
+        let stride = Stride::new(v, legs, size);
+        // At most four steps a second, setting off faster than the stride has opened.
+        self.phase = (self.phase + (speed / stride.long.max(0.05)).clamp(-2.0, 2.0) * dt).rem_euclid(1.0);
         let moving = smooth(0.0, 0.6, v);
-        let stance = mix(0.6, 0.38, run); // of the stride on the ground; under half is running, with a hop
-        let lift = mix(0.07, 0.2, run) * moving * size;
-        let mut hips = self.hips() * mix(0.996, mix(0.978, 0.944, run), moving);
-        // Each foot: ahead of the hips (m) and above the ground.
+        let mut hips = mix(0.996 * self.hips(), stride.hips(self.phase), moving);
+        // Each foot, were it flat: its ankle ahead of the hips (m), and how far it is above the ground.
         let feet = [0.0, 0.5].map(|o| {
             let p = (self.phase + o) % 1.0;
-            let half = stance * stride / 2.0;
+            let [thigh, knee] = stride.leg(p);
             // At ease the right foot is a little ahead, its knee soft.
             let ease = if o > 0.0 { 0.07 * (1.0 - moving) * size } else { 0.0 };
-            if stride < 0.01 {
-                (ease, 0.0, true)
-            } else if p < stance {
-                (ease + half - stride * p, 0.0, true)
-            } else {
-                let u = (p - stance) / (1.0 - stance);
-                (-half + 2.0 * half * (1.0 - (PI * u).cos()) / 2.0, lift * (PI * u).sin(), false)
-            }
+            let ahead = legs[0] * thigh.sin() + legs[1] * (thigh - knee).sin();
+            let up = stride.hips(p) - legs[0] * thigh.cos() - legs[1] * (thigh - knee).cos() - ankle;
+            (ease + ahead, up.max(0.0) * moving, p < stride.contact)
         });
-        // The hips sink so a planted foot far ahead or behind is still in reach (and bob as a person's do).
-        for &(f, _, down) in &feet {
+        // The hips sink if they must for a planted foot to stay in reach.
+        for &(f, up, down) in &feet {
             if down {
-                hips = hips.min(((self.hips() * 0.995).powi(2) - f * f).max(0.0).sqrt());
+                hips = hips.min(up + ankle + ((legs[0] + legs[1]).powi(2) * 0.998 - f * f).max(0.0).sqrt());
             }
         }
 
-        // Arms swing against the legs, bent more when running.
-        let swing = mix(0.36, 0.6, run) * moving;
-        let elbow = mix(0.18, 1.45, run);
+        // Arms swing against the legs: loose at a walk, bent square and driving from hip to chest at a run.
+        let swing = mix(0.38, mix(0.55, 0.7, fast), run) * moving;
+        let elbow = mix(mix(0.18, 0.39, moving), 1.55, smooth(2.0, 4.2, v)); // folding a little after the legs break into a run
         let arm = |i: usize| {
-            let opposite = (self.phase + if i == 0 { 0.5 } else { 0.0 }) % 1.0;
-            [swing * (TAU * opposite).cos(), 0.1, 0.0, elbow + 0.28 * moving * (TAU * opposite).cos().max(0.0), 0.0]
+            let opposite = (TAU * (self.phase + if i == 0 { 0.5 } else { 0.0 })).cos();
+            [swing * opposite - 0.12 * run, 0.1 + 0.04 * run, 0.3 * run, elbow + mix(0.13, 0.22, run) * moving * opposite, 0.0]
         };
         let turning = moving * (TAU * self.phase).cos(); // 1 as the left foot comes down, ahead
-        let mut pose = Pose { hips, bow: mix(0.03, 0.16, run) * moving, lean: 0.0, turn: mix(0.09, 0.2, run) * turning, twist: -mix(0.07, 0.12, run) * turning, sway: -0.022 * size * (TAU * (self.phase - 0.05)).sin() * moving, legs: [[0.0; 2]; 2], arms: [arm(0), arm(1)], ..Pose::default() };
+        let mut pose = Pose { hips, bow: mix(0.04, mix(0.14, 0.2, fast), run) * moving, lean: 0.0, turn: mix(0.08, 0.16, run) * turning, twist: -mix(0.05, 0.08, run) * turning, sway: -mix(0.022, 0.012, run) * size * (TAU * (self.phase - 0.05)).sin() * moving, legs: [[0.0; 2]; 2], arms: [arm(0), arm(1)], ..Pose::default() };
 
         // The emote: out of the old one first, then into the new one.
         if emote != self.emote {
@@ -667,7 +757,7 @@ impl Gait {
         pose.turn += turn * w;
         pose.hips -= bounce * w * size;
         for (leg, (f, up, _)) in pose.legs.iter_mut().zip(feet) {
-            *leg = reach_foot(self.legs, f, pose.hips - up);
+            *leg = reach_foot(legs, f, pose.hips - up - ankle);
         }
         pose
     }
@@ -685,6 +775,20 @@ impl Pose {
             arm[1] += 0.4 * k;
         }
     }
+}
+
+/// How the foot of leg `k` (0 left) is turned in a pose, for legs `thigh` and `shin` long (to the sole) with the
+/// ankle `ankle` metres over the sole: the heel turned up over the ball of the foot, which stays on the ground until
+/// the foot leaves it, and the toes bent back by the ground under them. Radians, 0 flat.
+pub fn foot(p: &Pose, k: usize, [thigh, shin]: [f32; 2], ankle: f32) -> [f32; 2] {
+    let ([swing, knee], ball) = (p.legs[k], BALL * (thigh + shin) / HIPS);
+    let tilt = swing - knee; // the shin's: a foot in the air behind hangs about square to it, and levels as it comes through
+    let behind = smooth(0.0, 0.25, -(thigh * swing.sin() + (shin - ankle) * tilt.sin()) * HIPS / (thigh + shin));
+    let (up, long) = (p.hips - thigh * swing.cos() - (shin - ankle) * tilt.cos(), ankle.hypot(ball));
+    let most = (up / long).clamp(-1.0, 1.0).asin() - ankle.atan2(ball) + (up - long).max(0.0) * 12.0;
+    let hangs = behind.max(smooth(0.1, 0.3, up - ankle));
+    let heel = most.min(-1.4 * tilt * hangs).clamp(0.0, 1.6);
+    [heel, heel * (1.0 - smooth(0.0, 0.06, up - ankle * heel.cos() - ball * heel.sin()))]
 }
 
 /// Where the middle of each hand is, in the figure's own metres (x right, y up, z back), for a pose: the
@@ -814,21 +918,21 @@ mod tests {
         // Running east (heading -π/2) toward the house's west wall at x 50.
         let mut w = Walker::new(40.0, 50.0, -PI / 2.0, &ground, &at);
         for _ in 0..600 {
-            w.step(Stroll { forward: 1.0, turn: 0.0, run: true }, 1.0 / 60.0, &ground, &at);
+            w.step(Stroll { forward: 1.0, run: true, ..Stroll::default() }, 1.0 / 60.0, &ground, &at);
         }
         assert!((w.x - (50.0 - RADIUS)).abs() < 0.02 && (w.z - 50.0).abs() < 1e-3, "against the wall: {w:?}");
         assert_eq!(w.y, 10.0, "on the ground");
         // North of the house, and on east into the lake at x 100: stops at the shore.
         let mut w = Walker::new(80.0, 20.0, -PI / 2.0, &ground, &at);
         for _ in 0..600 {
-            w.step(Stroll { forward: 1.0, turn: 0.0, run: true }, 1.0 / 60.0, &ground, &at);
+            w.step(Stroll { forward: 1.0, run: true, ..Stroll::default() }, 1.0 / 60.0, &ground, &at);
         }
         assert!(w.x < 100.0 && w.x > 99.8, "at the water's edge: {w:?}");
         // At a slant it walks on along the shore.
         w.heading = -PI / 4.0; // north-east
         let z = w.z;
         for _ in 0..60 {
-            w.step(Stroll { forward: 1.0, turn: 0.0, run: false }, 1.0 / 60.0, &ground, &at);
+            w.step(Stroll { forward: 1.0, ..Stroll::default() }, 1.0 / 60.0, &ground, &at);
         }
         assert!(w.x < 100.0 && w.z < z - 0.8, "slid north: {w:?}");
     }
@@ -843,7 +947,7 @@ mod tests {
         }
         assert!((w.speed - WALK).abs() < 1e-4);
         for _ in 0..120 {
-            w.step(Stroll { forward: 1.0, run: true, turn: 1.0 }, 1.0 / 60.0, &ground, &at);
+            w.step(Stroll { forward: 1.0, run: true, turn: 1.0, ..Stroll::default() }, 1.0 / 60.0, &ground, &at);
         }
         assert!((w.speed - RUN).abs() < 1e-4 && (w.heading - 2.0 * TURN_RATE).abs() < 1e-3);
         for _ in 0..120 {
@@ -867,7 +971,7 @@ mod tests {
         let ground = flat();
         let at = Footing { walls: None, lake: &[], paving: Some(&paving), parked: &[] };
         let mut w = Walker::new(20.0, 8.2, 0.0, &ground, &at); // walking north onto the footpath
-        for _ in 0..150 {
+        for _ in 0..105 {
             w.step(Stroll { forward: 1.0, ..Stroll::default() }, 1.0 / 60.0, &ground, &at);
         }
         assert!((w.y - 10.44).abs() < 1e-3, "up on the footpath: {w:?}");
@@ -929,61 +1033,156 @@ mod tests {
         assert!(w.z < 85.0, "past it: {w:?}");
     }
 
-    /// Where the sole of each foot is (forward of the hips, height above the ground) for a pose.
+    /// Where each foot is, held level under its ankle (forward of the hips, the sole's height above the ground).
+    fn soles_of(p: &Pose, [a, b]: [f32; 2]) -> [(f32, f32); 2] {
+        let ankle = ANKLE * (a + b) / HIPS;
+        p.legs.map(|[thigh, knee]| (a * thigh.sin() + (b - ankle) * (thigh - knee).sin(), p.hips - a * thigh.cos() - (b - ankle) * (thigh - knee).cos() - ankle))
+    }
+
     fn soles(p: &Pose) -> [(f32, f32); 2] {
-        p.legs.map(|[thigh, knee]| (THIGH * thigh.sin() + SHIN * (thigh - knee).sin(), p.hips - THIGH * thigh.cos() - SHIN * (thigh - knee).cos()))
+        soles_of(p, [THIGH, SHIN])
+    }
+
+    /// Where the ball of each foot is, turned as `foot` has it.
+    fn balls(p: &Pose, legs: [f32; 2]) -> [(f32, f32); 2] {
+        let size = (legs[0] + legs[1]) / HIPS;
+        let (a, b, at) = (ANKLE * size, BALL * size, soles_of(p, legs));
+        [0, 1].map(|k| {
+            let (s, c) = foot(p, k, legs, a)[0].sin_cos();
+            (at[k].0 + b * c - a * s, at[k].1 + a - a * c - b * s)
+        })
+    }
+
+    /// How far a foot on the ground slides at `speed`, checking on the way that none goes under it.
+    fn slide(speed: f32, legs: [f32; 2]) -> f32 {
+        let (mut g, dt) = (Gait::with_legs(legs[0], legs[1]), 1.0 / 60.0);
+        let (mut body, mut planted, mut worst) = (0.0f32, [None::<f32>; 2], 0.0f32);
+        for _ in 0..600 {
+            let p = g.pose(speed, 0, dt);
+            body += speed * dt;
+            let feet = balls(&p, legs);
+            let contact = Stride::new(speed.abs(), [legs[0], legs[1] - ANKLE * g.hips() / HIPS], g.hips() / HIPS).contact;
+            assert!(feet.iter().chain(&soles_of(&p, legs)).all(|f| f.1 > -1e-3), "no foot below the ground at {speed}, {legs:?}: {feet:?}");
+            for (k, (f, up)) in feet.into_iter().enumerate() {
+                let phase = (g.phase + k as f32 * 0.5) % 1.0;
+                assert!(!(0.2..0.75).contains(&((phase - contact) / (1.0 - contact))) || up > 3e-3, "the swinging foot clears the ground at {speed}, {legs:?}: {up} at {phase}");
+                if phase < contact {
+                    assert!(up < 6e-3, "a planted foot is on the ground at {speed}, {legs:?}: {up} at {phase}");
+                    let at = body + f; // where the ball of the foot is along the way
+                    worst = worst.max((at - *planted[k].get_or_insert(at)).abs());
+                } else {
+                    planted[k] = None;
+                }
+            }
+        }
+        worst
     }
 
     #[test]
     fn feet_stay_planted_on_the_ground_while_walking_and_running() {
-        for speed in [0.6, WALK, 2.6, RUN, -BACK] {
-            let mut g = Gait::default();
-            let dt = 1.0 / 60.0;
-            let (mut body, mut planted): (f32, [Option<f32>; 2]) = (0.0, [None; 2]);
-            let mut worst = 0.0f32;
-            for _ in 0..600 {
-                let p = g.pose(speed, 0, dt);
-                body += speed * dt;
-                let feet = soles(&p);
-                assert!(feet.iter().all(|f| f.1 > -1e-3), "no foot below the ground at {speed}: {feet:?}");
-                assert!(feet.iter().any(|f| f.1 < 1e-3) || speed > 2.0, "a foot on the ground walking at {speed}: {feet:?}");
-                for (k, (f, up)) in feet.into_iter().enumerate() {
-                    if up < 1e-3 {
-                        let at = body + f; // where the sole is along the way
-                        worst = worst.max((at - *planted[k].get_or_insert(at)).abs());
-                    } else {
-                        planted[k] = None;
-                    }
-                }
+        for speed in [0.6, STROLL, WALK, 2.6, 3.0, 4.0, RUN, -BACK] {
+            for legs in [[THIGH, SHIN], [0.34, 0.37], [0.47, 0.5], [0.387, 0.514]] {
+                let worst = slide(speed, legs);
+                assert!(worst < 0.01, "a foot on the ground doesn't slide at {speed} m/s, legs {legs:?}: {worst} m");
             }
-            assert!(worst < 0.01, "a foot on the ground doesn't slide at {speed} m/s: {worst} m");
         }
         let still = Gait::default().pose(0.0, 0, 0.1);
-        assert!((still.hips - HIPS).abs() < 0.01 && soles(&still).iter().all(|f| (0.0..0.08).contains(&f.0) && f.1.abs() < 0.01), "at ease, one foot a little ahead: {still:?}");
+        assert!((still.hips - HIPS).abs() < 0.01 && soles(&still).iter().all(|f| (-0.001..0.08).contains(&f.0) && f.1.abs() < 0.01), "at ease, one foot a little ahead: {still:?}");
+        for legs in [[0.34, 0.37], [0.47, 0.5]] {
+            assert!((Gait::with_legs(legs[0], legs[1]).pose(0.0, 0, 0.1).hips - legs[0] - legs[1]).abs() < 0.01, "standing straight");
+        }
+    }
+
+    /// The left leg through one stride at `speed`, 200 poses from its foot coming down.
+    fn stride(speed: f32) -> Vec<Pose> {
+        let mut g = Gait::default();
+        g.pose(speed, 0, 0.0);
+        let dt = Stride::new(speed, [THIGH, SHIN - ANKLE], 1.0).long / speed / 200.0;
+        (0..200).map(|k| if k == 0 { g.pose(speed, 0, 0.0) } else { g.pose(speed, 0, dt) }).collect()
     }
 
     #[test]
-    fn short_and_long_legs_keep_their_feet_planted_too() {
-        for legs in [[0.34, 0.37], [0.47, 0.5]] {
-            let mut g = Gait::with_legs(legs[0], legs[1]);
-            let dt = 1.0 / 60.0;
-            let (mut body, mut planted, mut worst) = (0.0f32, [None::<f32>; 2], 0.0f32);
-            for _ in 0..600 {
-                let p = g.pose(WALK, 0, dt);
-                body += WALK * dt;
-                for (k, [thigh, knee]) in p.legs.into_iter().enumerate() {
-                    let (f, up) = (legs[0] * thigh.sin() + legs[1] * (thigh - knee).sin(), p.hips - legs[0] * thigh.cos() - legs[1] * (thigh - knee).cos());
-                    assert!(up > -1e-3, "no foot below the ground: {legs:?}");
-                    if up < 1e-3 {
-                        worst = worst.max((body + f - *planted[k].get_or_insert(body + f)).abs());
-                    } else {
-                        planted[k] = None;
-                    }
-                }
-            }
-            assert!(worst < 0.01, "a planted foot slides {worst} m with legs {legs:?}");
-            assert!((Gait::with_legs(legs[0], legs[1]).pose(0.0, 0, 0.1).hips - legs[0] - legs[1]).abs() < 0.01, "standing straight");
+    fn walking_and_running_bend_the_joints_as_people_do() {
+        // Speed; degrees: the knee as the foot comes down, its most on the ground and in the air, the thigh's
+        // furthest forward; how long the foot is down; steps a second; how far the hips go up and down.
+        for (speed, land, load, fold, drive, down, steps, bob) in [
+            (WALK, 5.0..20.0, 15.0..35.0, 55.0..65.0, 24.0..34.0, 0.5..0.62, 2.2..2.8, 0.03..0.05),
+            (4.0, 10.0..30.0, 40.0..58.0, 88.0..110.0, 42.0..55.0, 0.27..0.38, 2.6..3.1, 0.03..0.06),
+            (RUN, 10.0..30.0, 40.0..58.0, 90.0..112.0, 45.0..56.0, 0.2..0.32, 2.8..3.15, 0.035..0.07),
+        ] {
+            let all = stride(speed);
+            let s = Stride::new(speed, [THIGH, SHIN - ANKLE], 1.0);
+            let n = (s.contact * 200.0) as usize;
+            let most = |poses: &[Pose], j: usize| poses.iter().map(|p| p.legs[0][j].to_degrees()).fold(f32::MIN, f32::max);
+            let (hi, lo) = all.iter().fold((f32::MIN, f32::MAX), |(hi, lo), p| (hi.max(p.hips), lo.min(p.hips)));
+            assert!(land.contains(&all[0].legs[0][1].to_degrees()), "{speed}: lands with the knee at {}", all[0].legs[0][1].to_degrees());
+            assert!(load.contains(&most(&all[..n / 2], 1)), "{speed}: the knee gives {}", most(&all[..n / 2], 1));
+            assert!(fold.contains(&most(&all, 1)), "{speed}: the knee folds {}", most(&all, 1));
+            assert!(drive.contains(&most(&all, 0)), "{speed}: the thigh drives {}", most(&all, 0));
+            assert!(down.contains(&s.contact) && steps.contains(&(2.0 * speed / s.long)), "{speed}: down {} of it, {} steps a second", s.contact, 2.0 * speed / s.long);
+            assert!(bob.contains(&(hi - lo)), "{speed}: the hips bob {}", hi - lo);
+            assert!((0.2..0.3).contains(&soles(&all[0])[0].0), "{speed}: lands {} ahead of the hips", soles(&all[0])[0].0);
+            assert!(all.iter().all(|p| p.legs[0][1] > 0.05), "{speed}: no knee locks or bends backward");
+            // Running, both feet are off the ground for part of each step, the hips higher then than as they pass over the foot.
+            let flying = all.iter().filter(|p| balls(p, [THIGH, SHIN]).iter().all(|f| f.1 > 0.005)).count();
+            assert!(if speed > 3.0 { flying > 40 } else { flying == 0 }, "{speed}: in flight {flying} of 200");
+            let (over, between) = (all[n / 2].hips, all[n / 2 + 50].hips);
+            assert!(if speed > 3.0 { over < between } else { over > between }, "{speed}: hips {over} over the foot, {between} between");
         }
+    }
+
+    #[test]
+    fn setting_off_running_and_stopping_never_snaps() {
+        for hz in [30.0, 60.0] {
+            let (mut g, dt) = (Gait::default(), 1.0 / hz);
+            let (mut last, mut speed) = (g.pose(0.0, 0, dt), 0.0f32);
+            for k in 0..(8.0 * hz) as usize {
+                let t = k as f32 * dt;
+                // Stands, runs up as a walker does, walks, runs again and stops.
+                let want = if t < 0.5 || t > 6.0 { 0.0 } else if (2.5..4.0).contains(&t) { WALK } else { RUN };
+                speed += (want - speed).clamp(-ACCEL * dt, ACCEL * dt);
+                let p = g.pose(speed, 0, dt);
+                for (a, b) in p.legs.iter().flatten().zip(last.legs.iter().flatten()) {
+                    assert!((a - b).abs() < 0.65 * 60.0 / hz, "a leg jumps {} at {t} s, {speed} m/s", a - b);
+                }
+                for (a, b) in p.arms.iter().flatten().zip(last.arms.iter().flatten()) {
+                    assert!((a - b).abs() < 0.3 * 60.0 / hz, "an arm jumps {} at {t} s, {speed} m/s", a - b);
+                }
+                assert!((p.hips - last.hips).abs() < 0.02 * 60.0 / hz, "the hips jump {} at {t} s", p.hips - last.hips);
+                assert!(soles(&p).iter().all(|f| f.1 > -1e-3), "no foot below the ground at {t} s");
+                last = p;
+            }
+            assert!(soles(&last).iter().all(|f| (-0.01..0.08).contains(&f.0) && f.1.abs() < 1e-3), "standing again, feet down: {:?}", soles(&last));
+        }
+    }
+
+    #[test]
+    fn facing_turns_the_short_way_and_plants_to_turn_back() {
+        let ground = flat();
+        let at = Footing { walls: None, lake: &[], paving: None, parked: &[] };
+        let dt = 1.0 / 60.0;
+        let run = |face: f32| Stroll { forward: 1.0, run: true, face: Some(face), ..Stroll::default() };
+        // From 3 to -3 is 0.28 left, across ±π.
+        let mut w = Walker::new(100.0, 100.0, 3.0, &ground, &at);
+        w.step(run(-3.0), dt, &ground, &at);
+        assert!(w.heading > 3.0 && w.heading < 3.1, "left, through π: {}", w.heading);
+        for _ in 0..60 {
+            w.step(run(-3.0), dt, &ground, &at);
+        }
+        assert!(angle_to(w.heading, -3.0).abs() < 1e-3 && (w.speed - RUN).abs() < 1e-3, "there, at a run: {w:?}");
+        // Straight back.
+        let (mut slowest, mut before) = (RUN, w.heading);
+        for _ in 0..90 {
+            w.step(run(0.1), dt, &ground, &at);
+            assert!((w.heading - before).abs() <= FACE_RATE * dt + 1e-4, "no faster than people turn");
+            (slowest, before) = (slowest.min(w.speed), w.heading);
+        }
+        assert!(slowest < 0.7 * RUN, "slows to turn back: {slowest}");
+        assert!(angle_to(w.heading, 0.1).abs() < 1e-3 && (w.speed - RUN).abs() < 1e-3, "and away again: {w:?}");
+        // From standing it turns before it goes.
+        let mut w = Walker::new(100.0, 100.0, 0.0, &ground, &at);
+        w.step(run(PI - 0.01), dt, &ground, &at);
+        assert_eq!(w.speed, 0.0, "not a step backwards");
     }
 
     #[test]

@@ -44,6 +44,7 @@ const EN = {
   scooter: 'Scooter',
   car: 'Car',
   plane: 'Plane',
+  look: 'Drag the view',
 };
 type Word = keyof typeof EN;
 
@@ -88,6 +89,7 @@ export const TEXT: Record<Lang, Record<Word, string>> = {
     scooter: 'स्कुटर',
     car: 'कार',
     plane: 'विमान',
+    look: 'दृश्यमा औँला तान्ने',
   },
 };
 
@@ -127,7 +129,7 @@ export function stickKeys(vehicle: number, x: number, y: number): string[] {
   if (r < DEAD || vehicle === PASSENGER) return [];
   const keys: string[] = [];
   if (vehicle === FOOT || vehicle === PLANE || vehicle === GLIDER || vehicle === HELICOPTER) {
-    // On foot forward and back; in a plane the nose down and up; under a wing the speed bar and both brakes (a flare).
+    // On foot every way, as the camera sees it; in a plane the nose down and up; under a wing the speed bar and both brakes (a flare).
     const [up, down] = vehicle === PLANE || vehicle === HELICOPTER ? ['ArrowUp', 'ArrowDown'] : ['KeyW', 'KeyS'];
     if (y < -SLANT * r) keys.push(up);
     if (y > SLANT * r) keys.push(down);

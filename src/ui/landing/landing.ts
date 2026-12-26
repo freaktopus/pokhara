@@ -4,6 +4,7 @@ import { fetchFont } from './fonts';
 import type { Lang } from './data';
 import { digits, t } from './i18n';
 import type { Nepal } from './nepal';
+import { createHost } from '../../core/host';
 import { createSound } from './sound';
 import { paintVeil } from './veil';
 
@@ -107,6 +108,16 @@ export function startLanding(root: HTMLElement): void {
   // ---- Sound: from the start where the browser allows it, otherwise from the first click or key press.
   const sound = createSound();
   sound.playMusic(true);
+  const guide = createHost(sound.duck);
+  main.append(guide.el);
+  /** The host says something about where the page is now: only where it can be heard. */
+  const tell = (on: 'map' | 'gandaki' | 'province') => {
+    const to = sound.voice();
+    if (!to) return;
+    guide.start(lang);
+    guide.resume(to);
+    guide.tell(on);
+  };
   const unlock = () => sound.unlock();
   sound.early();
   window.addEventListener('pointerdown', unlock, true);
@@ -285,6 +296,7 @@ export function startLanding(root: HTMLElement): void {
     sound.swell(2.6);
     page.add('is-riding');
     m.begin();
+    guide.pause();
     sound.playMusic(false);
     await main.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still() ? 1 : 900, easing: 'ease-in-out' }).finished.catch(() => {});
     main.classList.add('is-away');
@@ -317,6 +329,7 @@ export function startLanding(root: HTMLElement): void {
       $('.veil-tip').textContent = known[Math.floor(Math.random() * known.length)][lang]; // shows only if the wait is long enough to read it
       sound.swell(2.6);
       // Up into daylight over the valley; the ride then comes down out of that sky.
+      guide.pause();
       main.classList.add('is-leaving');
       paintVeil($('.veil-scene'));
       veil.classList.add('is-on');
@@ -421,7 +434,10 @@ export function startLanding(root: HTMLElement): void {
           lang: () => lang,
           announce,
           progress: (s) => main.style.setProperty('--unrolled', s.toFixed(3)),
-          changed(next, city) {
+          changed(next, city, province) {
+            if (next === 'map' && mode === 'title') tell('map');
+            else if (next === 'province' && mode !== 'city') tell(province === 'gandaki' ? 'gandaki' : 'province');
+            else if (next === 'title') guide.pause();
             mode = next;
             target = city && city !== FIRST.city ? { city } : FIRST;
             held = false;

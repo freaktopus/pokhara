@@ -573,7 +573,9 @@ fn rig(f: &Figure, p: &Pose) -> Rig {
         let out = Quat::from_rotation_y(-s * 0.2 * p.stand);
         r.rot[LEG[k]] = r.rot[PELVIS].inverse() * Quat::from_rotation_z(apart) * out * Quat::from_rotation_x(l[0]);
         r.rot[LEG[k] + 1] = Quat::from_rotation_x(-l[1]);
-        r.rot[LEG[k] + 2] = Quat::from_rotation_x(-(l[0] - l[1]).clamp(-1.2, 1.2)) * Quat::from_rotation_z(-apart);
+        let [heel, toes] = people::foot(p, k, f.legs, f.ankle);
+        r.rot[LEG[k] + 2] = Quat::from_rotation_x(-(l[0] - l[1] + heel).clamp(-1.2, 1.2)) * Quat::from_rotation_z(-apart);
+        r.rot[LEG[k] + 3] = Quat::from_rotation_x(toes);
     }
     if p.join > 0.0 {
         join(f, &mut r, p.join);

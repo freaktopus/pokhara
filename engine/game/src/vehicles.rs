@@ -22,6 +22,7 @@ use crate::airport::{self, Airports, Flight};
 use crate::boats;
 use crate::city::{City, Streets};
 use crate::feel;
+use crate::rides::Choice;
 use crate::foot::{self, Feet, Paved};
 use crate::world::ScooterRider;
 use crate::{Ground, Input, Player, Rider, ScooterBody, Vehicle};
@@ -42,10 +43,19 @@ pub struct Obstacles {
 pub(crate) struct Garage {
     pub(crate) car: Option<Car>,
     pub(crate) plane: Option<Plane>,
+    /// What the car is, when it is one taken off the street.
+    pub(crate) kind: Option<crate::rides::Kind>,
     /// How far the driver's hands have taken over (`hands::wary`).
     help: f32,
     /// Picture only: how far the propeller has turned, radians.
     prop: f32,
+}
+
+impl Garage {
+    /// The car as circles, for walls and feet.
+    pub(crate) fn hull(&self) -> &'static [(f32, f32)] {
+        self.kind.map_or(&CAR, |k| k.hull())
+    }
 }
 
 #[derive(Component)]
@@ -121,17 +131,17 @@ fn spot(at: Vec2, heading: f32, r: f32, obstacles: Option<&Obstacles>, paved: Op
 /// C and B bring the car or the scooter to the player and put them in it. P asks for a plane, which only an
 /// airport has; the page's answer (`choose_flight`) puts the player in it on the runway.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn call(
+pub(crate) fn call(
     airports: Option<Res<Airports>>,
     (mut flight, rings): (ResMut<Flight>, Res<crate::rings::Rings>),
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Virtual>>,
     ground: Option<Res<Ground>>,
     sky: Option<Res<Skyline>>,
-    (obstacles, paved): (Option<Res<Obstacles>>, Option<Res<Paved>>),
+    (obstacles, paved, feet): (Option<Res<Obstacles>>, Option<Res<Paved>>, Option<Res<crate::foot::Feet>>),
     mut player: ResMut<Player>,
     mut rider: Option<ResMut<Rider>>,
-    mut garage: ResMut<Garage>,
+    (mut garage, mut choice): (ResMut<Garage>, ResMut<Choice>),
     mut bodies: Query<(&mut Visibility, &mut Transform, Has<CarBody>), Or<(With<CarBody>, With<PlaneBody>)>>,
     mut rider_seen: Query<&mut Visibility, (With<ScooterRider>, Without<CarBody>, Without<PlaneBody>)>,
 ) {
@@ -149,7 +159,7 @@ fn call(
     }
     let floor_at = |x: f32, z: f32| floor(&ground.0, sky.as_deref(), x, z);
     let kind = crate::inbox().flight.take(); // its own statement: choosing sends events, which lock the inbox again
-    if rings.craft().is_some() || matches!(player.vehicle, Vehicle::Boat | Vehicle::Paraglider) {
+    if rings.craft().is_some() || matches!(player.vehicle, Vehicle::Boat | Vehicle::Paraglider) || (player.vehicle == Vehicle::OnFoot && feet.is_some_and(|f| f.swimming())) {
         return; // F (or landing) must put us back on our feet before we can call a vehicle.
     }
     let chosen = kind.and_then(|kind| flight.choose(kind, airports.as_deref(), player.pos, &floor_at));
@@ -181,6 +191,9 @@ fn call(
             car.raise(paved.as_ref().map_or(0.0, |w| w.0.lift(s)));
             let place = Vec3::new(car.x, car.y, car.z);
             garage.car = Some(car);
+            if garage.kind.take().is_some() && choice.own_again(true) {
+                crate::inbox().events.extend_from_slice(&[crate::wrecks::CAR_SOUND, choice.car.voice() as f32, 0.0]);
+            }
             place
         }
         Vehicle::Plane => {
@@ -192,10 +205,13 @@ fn call(
         }
         Vehicle::Scooter => {
             let Some(rider) = rider.as_mut() else { return };
-            let left = garage.car.as_ref().map(|c| ([c.x, c.z], c.heading, &CAR[..]));
+            let left = garage.car.as_ref().map(|c| ([c.x, c.z], c.heading, garage.hull()));
             let s;
             (s, h) = spot(at, h, 0.8, obstacles.as_deref(), paved.as_deref(), left, &ground.0);
             rider.0 = Scooter::new(s[0], s[1], h, &ground.0);
+            if choice.taken() {
+                choice.own_again(false);
+            }
             rider.0.raise(paved.as_ref().map_or(0.0, |w| w.0.lift(s)), &ground.0);
             Vec3::ZERO
         }
@@ -271,7 +287,7 @@ pub(crate) fn respawn(
 
 /// One fixed tick of the car while the player drives it: handling, houses, then the picture.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn drive(
+pub(crate) fn drive(
     ground: Option<Res<Ground>>,
     obstacles: Option<Res<Obstacles>>,
     input: Res<Input>,
@@ -286,6 +302,8 @@ fn drive(
     if player.vehicle != Vehicle::Car {
         return;
     }
+    let hull = garage.hull();
+    let long = garage.kind.map_or(3.7, |k| k.class().size().0);
     let g = &mut *garage;
     let Some(car) = g.car.as_mut() else { return };
     let hand = if keys.pressed(KeyCode::Space) { 1.0 } else { 0.0 };
@@ -299,7 +317,7 @@ fn drive(
     car.step(c, hand, dt, &feel::under(&ground.0, land.as_deref(), paved.as_deref(), feel.wet));
     if let Some(o) = &obstacles {
         let (mut p, was) = ([car.x, car.z], car.speed.hypot(car.slide));
-        if o.walls.nudge(&mut p, &mut car.heading, &mut car.speed, &CAR, c.steer, dt) {
+        if o.walls.nudge(&mut p, &mut car.heading, &mut car.speed, hull, c.steer, dt) {
             feel.hit(was - car.speed.abs(), feel::Hit::Wall);
             (car.x, car.z) = (p[0], p[1]);
             car.straighten();
@@ -319,7 +337,7 @@ fn drive(
     for mut v in &mut brakes {
         v.set_if_neq(braking);
     }
-    *player = Player { pos: Vec3::new(car.x, car.y, car.z), speed: car.speed, heading: car.heading, pitch: climb * 0.7, vehicle: Vehicle::Car, camera_back: 7.5, camera_up: 3.0 };
+    *player = Player { pos: Vec3::new(car.x, car.y, car.z), speed: car.speed, heading: car.heading, pitch: climb * 0.7, vehicle: Vehicle::Car, camera_back: 5.65 + 0.5 * long + (long - 3.7).max(0.0) * 0.5, camera_up: 3.0 + (long - 3.7).max(0.0) * 0.35 };
 }
 
 /// One fixed tick of the plane: flown by the player or the scenic flight's autopilot, or gliding down on its own

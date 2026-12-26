@@ -10,7 +10,8 @@ use crate::collide;
 use crate::people::{self, Pose};
 use crate::scooter::Controls;
 use crate::shape::{self, P};
-use crate::terrain::{Cuts, Heightfield, bank_height};
+use crate::surface::Bank;
+use crate::terrain::Heightfield;
 
 /// Bow to stern, metres.
 pub const LENGTH: f32 = 6.2;
@@ -58,11 +59,13 @@ pub struct Boat {
     pub side: f32,
     /// Whether this stroke pulls backwards.
     pub back: bool,
+    /// How it still drifts from a knock, over the water, m/s.
+    pub shove: P,
 }
 
 impl Boat {
     pub fn new(x: f32, z: f32, heading: f32) -> Self {
-        Self { x, z, heading, speed: 0.0, turn: 0.0, stroke: 0.0, side: 1.0, back: false }
+        Self { x, z, heading, speed: 0.0, turn: 0.0, stroke: 0.0, side: 1.0, back: false, shove: [0.0; 2] }
     }
 
     /// The direction of travel, as (x, z).
@@ -106,8 +109,9 @@ impl Boat {
         self.turn += (YAW * steer * (0.3 + 2.0 * pulse) - YAW_DAMPING * self.turn) * dt;
         self.heading = (self.heading + self.turn * dt).rem_euclid(TAU);
         let f = self.forward();
-        self.x += f[0] * self.speed * dt;
-        self.z += f[1] * self.speed * dt;
+        self.x += (f[0] * self.speed + self.shove[0]) * dt;
+        self.z += (f[1] * self.speed + self.shove[1]) * dt;
+        self.shove = self.shove.map(|v| if v.abs() < 0.01 { 0.0 } else { v * (1.0 - 0.9 * dt) });
     }
 
     /// A boatman's controls toward `target`: turn to face it, paddle at `effort` (0..1) once roughly facing it,
@@ -147,6 +151,47 @@ impl Boat {
             steer: if side < -0.3 { 1.0 } else { -1.0 },
         }
     }
+}
+
+/// Its hull as circles where it lies.
+pub fn hull(x: f32, z: f32, heading: f32) -> impl Iterator<Item = (P, f32)> {
+    HULL.into_iter().map(move |(along, r)| ([x - heading.sin() * along, z - heading.cos() * along], r))
+}
+
+/// Two boats running into each other: apart again, each shoved off and swung round by where it was hit. How fast they
+/// met, m/s; none if they don't touch.
+pub fn ram(a: &mut Boat, b: &mut Boat) -> Option<f32> {
+    if (a.x - b.x).hypot(a.z - b.z) > LENGTH + 0.5 {
+        return None;
+    }
+    let mut worst: Option<(f32, P, P)> = None;
+    for (p, r) in hull(a.x, a.z, a.heading) {
+        for (q, s) in hull(b.x, b.z, b.heading) {
+            let d = [q[0] - p[0], q[1] - p[1]];
+            let l = d[0].hypot(d[1]).max(1e-4);
+            if r + s > l && worst.is_none_or(|(w, ..)| r + s - l > w) {
+                worst = Some((r + s - l, [d[0] / l, d[1] / l], [p[0] + d[0] / l * r, p[1] + d[1] / l * r]));
+            }
+        }
+    }
+    let (deep, n, at) = worst?;
+    (a.x, a.z, b.x, b.z) = (a.x - n[0] * deep / 2.0, a.z - n[1] * deep / 2.0, b.x + n[0] * deep / 2.0, b.z + n[1] * deep / 2.0);
+    let over = |b: &Boat| { let f = b.forward(); [f[0] * b.speed + b.shove[0], f[1] * b.speed + b.shove[1]] };
+    let (va, vb) = (over(a), over(b));
+    let closing = (va[0] - vb[0]) * n[0] + (va[1] - vb[1]) * n[1];
+    if closing <= 0.0 {
+        return Some(0.0);
+    }
+    let push = 0.6 * closing; // alike in weight, and a little bounce
+    for (boat, v, way) in [(a, va, -push), (b, vb, push)] {
+        let v = [v[0] + n[0] * way, v[1] + n[1] * way];
+        let f = boat.forward();
+        let along = (v[0] * f[0] + v[1] * f[1]).clamp(-BACK_SPEED, TOP_SPEED);
+        (boat.speed, boat.shove) = (along, [v[0] - f[0] * along, v[1] - f[1] * along]);
+        let arm = [at[0] - boat.x, at[1] - boat.z];
+        boat.turn = (boat.turn + 0.25 * way * (arm[1] * n[0] - arm[0] * n[1])).clamp(-0.9, 0.9);
+    }
+    Some(closing)
 }
 
 /// How a boat rocks at time `t`: small waves under it, a roll toward each stroke, and a lean out of a turn. How far
@@ -209,9 +254,8 @@ struct Bed {
     /// Before and after the samples inside the shoreline were sunk.
     land: Heightfield,
     sunk: Heightfield,
-    /// Its cells the shoreline runs through, drawn finer (world.rs `spawn_terrain`), and the depth they fall to.
-    cuts: Cuts,
-    floor: f32,
+    /// The bank as it is drawn.
+    bank: Bank,
     /// How high it may come under a boat.
     top: f32,
 }
@@ -246,11 +290,11 @@ impl Water {
         *room > r
     }
 
-    /// Keeps boats, too, where the ground as drawn lies below `top`: `land` with the samples in the lake `sunk` to
-    /// `floor`, and the bank finer along the shoreline. Where the land stands high, the bank shows well inside it.
-    pub fn over(mut self, land: Heightfield, sunk: Heightfield, floor: f32, top: f32) -> Self {
-        let cuts = land.cuts(&self.shore);
-        self.bed = Some(Bed { land, sunk, cuts, floor, top });
+    /// Keeps boats, too, where the ground as drawn lies below `top`: `land` with the samples in the lake `sunk`
+    /// under its surface at `level`, and the bank finer along the shoreline. Where the land stands high, the bank shows well inside it.
+    pub fn over(mut self, land: Heightfield, sunk: Heightfield, level: f32, top: f32) -> Self {
+        let bank = Bank::new(&land, &self.shore, level);
+        self.bed = Some(Bed { land, sunk, bank, top });
         self
     }
 
@@ -285,14 +329,7 @@ impl Water {
     /// Whether the ground as drawn lies under a boat at `p` (always, without one).
     fn deep(&self, p: P) -> bool {
         self.bed.as_ref().is_none_or(|b| {
-            let (x, z) = (p[0] / b.sunk.cell_x() - 0.5, p[1] / b.sunk.cell_z() - 0.5);
-            let (i, j) = (x.floor() as isize, z.floor() as isize);
-            let y = if x >= 0.0 && z >= 0.0 && b.cuts.cell(i as i32, j as i32).contains(&true) {
-                let corners = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(i, j)| b.sunk.sample(i, j));
-                bank_height(b.land.height_at(p[0], p[1]), b.floor, self.inside(p), corners, x - i as f32, z - j as f32)
-            } else {
-                b.sunk.drawn_at(p[0], p[1])
-            };
+            let y = b.bank.at(&b.land, p).map_or_else(|| b.sunk.drawn_at(p[0], p[1]), |(y, _)| y);
             y < b.top
         })
     }
@@ -362,6 +399,11 @@ impl Water {
             }
             d = [d[0] - up[0] * s, d[1] - up[1] * s];
         }
+        self.off_rocks(p, r, others, d)
+    }
+
+    /// `d`, and how much further a circle at `p` of radius `r` moved by it must go to be clear of the rocks and `others`.
+    pub fn off_rocks(&self, p: P, r: f32, others: &[(P, f32)], mut d: P) -> P {
         for &(o, radius) in self.rocks.iter().chain(others) {
             let v = [p[0] + d[0] - o[0], p[1] + d[1] - o[1]];
             let d2 = v[0] * v[0] + v[1] * v[1];
@@ -495,6 +537,21 @@ mod tests {
             w.keep(&mut b, &hull_circles(&a));
         }
         (closest, a, b)
+    }
+
+    #[test]
+    fn boats_that_meet_are_knocked_apart_and_swung_round() {
+        // One paddles north into the other's side, ahead of its middle.
+        let (mut a, mut b) = (Boat::new(0.0, 0.0, 0.0), Boat::new(1.5, -3.6, PI / 2.0));
+        a.speed = 2.0;
+        assert!(ram(&mut a, &mut b).is_some_and(|v| (v - 2.0).abs() < 0.05));
+        assert!(a.speed < 1.0 && b.shove[1] < -1.0, "{a:?} {b:?}");
+        assert!(b.turn < -0.1, "its bow (west) is pushed north, to the right: {}", b.turn);
+        for _ in 0..600 {
+            b.step(Controls::default(), 1.0 / 60.0);
+        }
+        assert_eq!(b.shove, [0.0, 0.0]);
+        assert_eq!(ram(&mut a, &mut b), None);
     }
 
     #[test]
@@ -702,12 +759,12 @@ mod tests {
 
     #[test]
     fn where_the_ground_is_drawn_above_the_water_it_is_the_bank() {
-        // The 1 km lake on 50 m cells: the samples 25 and 75 m in from its west shore lie outside the outline's
-        // sinking (as on Phewa's coarse grid), 3 m above the water, so its edge shows at x = 75 + 50 * 3.3 / 7.
-        let metres = (0..20 * 20).map(|k| if k % 20 < 2 { 3.0 } else { -4.0 }).collect();
-        let ground = Heightfield::new(20, 20, 1000.0, 1000.0, metres);
-        let w = open().over(ground.clone(), ground, -4.0, -0.3);
-        let edge = 75.0 + 50.0 * 3.3 / 7.0;
+        // Land 20 m above the water on 50 m cells, the shore at x = 100: so high a bank is drawn along the coarse slope,
+        // from 20 m at x = 75 to the bed, 4 m down, at 125. It passes 0.3 m down at 75 + 50 * 20.3 / 24, inside the outline.
+        let land = Heightfield::new(20, 20, 1000.0, 1000.0, vec![20.0; 400]);
+        let sunk = Heightfield::new(20, 20, 1000.0, 1000.0, (0..400).map(|k| if k % 20 < 2 { 20.0 } else { -4.0 }).collect());
+        let w = Water::new(vec![[100.0, 0.0], [1000.0, 0.0], [1000.0, 1000.0], [100.0, 1000.0]], Vec::new()).over(land, sunk, 0.0, -0.3);
+        let edge = 75.0 + 50.0 * 20.3 / 24.0;
         assert!(!w.wet([edge - 1.0, 500.0]) && w.wet([edge + 1.0, 500.0]));
         assert!((w.edge([0.0, 500.0], [1.0, 0.0])[0] - edge).abs() <= 0.5);
         let (q, n) = w.bank([-6.0, 520.0]);
@@ -736,10 +793,12 @@ mod tests {
         // Land 1 m above the water, on 50 m cells: the shore at x = 100 runs between the samples at 75 and 125.
         let land = Heightfield::new(20, 20, 1000.0, 1000.0, vec![1.0; 400]);
         let sunk = Heightfield::new(20, 20, 1000.0, 1000.0, (0..400).map(|k| if k % 20 < 2 { 1.0 } else { -4.0 }).collect());
-        let w = Water::new(vec![[100.0, 10.0], [990.0, 10.0], [990.0, 990.0], [100.0, 990.0]], Vec::new()).over(land, sunk, -4.0, -0.3);
+        let w = Water::new(vec![[100.0, 10.0], [990.0, 10.0], [990.0, 990.0], [100.0, 990.0]], Vec::new()).over(land, sunk, 0.0, -0.3);
         assert!(w.wet([101.0, 500.0]) && !w.wet([99.0, 500.0]));
-        assert!((w.bank([95.0, 500.0]).0[0] - 100.0).abs() <= 0.5);
-        assert_eq!(w.push([101.0, 500.0], 0.6, &[]), [0.0, 0.0]);
+        // Drawn from 1 m up on the outline to 16 m down a sixth of a cell further: 0.3 m down within a metre.
+        let edge = 100.0 + 50.0 / 6.0 * 1.3 / 17.0;
+        assert!((w.bank([95.0, 500.0]).0[0] - edge).abs() <= 0.5);
+        assert_eq!(w.push([101.5, 500.0], 0.6, &[]), [0.0, 0.0]);
     }
 
     #[test]

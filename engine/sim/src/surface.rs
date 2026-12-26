@@ -1,10 +1,13 @@
 //! What lies under a wheel or a foot: its material, how high the paving stands over the terrain, and how each
 //! material grips, drags and rolls. Built from the same road data the city is drawn from.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use crate::people::{Laid, Paving, to_segment};
 use crate::seed::{hash, noise};
 use crate::shape::{self, P};
-use crate::terrain::Heightfield;
+use crate::terrain::{Cuts, Heightfield};
 use crate::traffic::half_width;
 
 /// The materials, as `state()[11]` numbers them (docs/specs/shared-world.md).
@@ -82,9 +85,16 @@ pub struct Under {
 pub struct Bank {
     shore: Vec<P>,
     level: f32,
-    /// Which of the ground's samples lie inside the outline, and are drawn sunk.
-    sunk: Vec<bool>,
+    /// How far under the surface each of the ground's samples is drawn; 0 on land.
+    sunk: Vec<f32>,
+    cuts: Cuts,
+    /// The finer points (x, height, z) drawn in the cells along the shoreline, row by row, worked out when something
+    /// first comes there.
+    fine: Mutex<HashMap<(usize, usize), [[f32; 3]; PARTS * PARTS]>>,
 }
+
+/// Points along each side of a shoreline cell: it is drawn six times as fine.
+const PARTS: usize = 7;
 
 /// Metres the lake's bed is drawn under its surface.
 const SUNK: f32 = 4.0;
@@ -96,14 +106,13 @@ impl Bank {
         let b = shore.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
         let inside = |k: usize| {
             let p = [((k % ground.columns) as f32 + 0.5) * ground.cell_x(), ((k / ground.columns) as f32 + 0.5) * ground.cell_z()];
-            p[0] >= b[0] && p[1] >= b[1] && p[0] <= b[2] && p[1] <= b[3] && shape::contains(shore, p)
+            if p[0] >= b[0] && p[1] >= b[1] && p[0] <= b[2] && p[1] <= b[3] { ground.sunk(shore, p).unwrap_or(0.0) } else { 0.0 }
         };
-        Self { shore: shore.to_vec(), level, sunk: (0..ground.metres.len()).map(inside).collect() }
+        Self { shore: shore.to_vec(), level, sunk: (0..ground.metres.len()).map(inside).collect(), cuts: ground.cuts(shore), fine: Mutex::default() }
     }
 
     /// The drawn bed at `p` if it is on the bank or in the lake, and how deep the water stands there.
     pub fn at(&self, g: &Heightfield, p: P) -> Option<(f32, f32)> {
-        const N: f32 = 6.0; // a shoreline cell is drawn this much finer
         let split = |v: f32, cell: f32, n: usize| {
             let f = (v / cell - 0.5).clamp(0.0, n as f32 - 1.0);
             let i = (f as usize).min(n - 2);
@@ -111,33 +120,81 @@ impl Bank {
         };
         let ((i, u), (j, v)) = (split(p[0], g.cell_x(), g.columns), split(p[1], g.cell_z(), g.rows));
         let ids = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)];
-        let [nw, ne, sw, se] = ids.map(|(i, j)| self.sunk[j * g.columns + i]);
-        if !(nw || ne || sw || se) {
+        let depths = ids.map(|(i, j)| self.sunk[j * g.columns + i]);
+        let fine = |i: usize, j: usize| {
+            let (cut, d) = (self.cuts.cell(i as i32, j as i32), [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(i, j)| self.sunk[j * g.columns + i] >= SUNK));
+            cut.contains(&true) || d.iter().any(|&x| x != d[0])
+        };
+        if depths == [0.0; 4] && !fine(i, j) {
             return None;
         }
-        let bed = self.level - SUNK;
-        let flat = |q: [f32; 4], u: f32, v: f32| if u + v <= 1.0 { q[0] + (q[1] - q[0]) * u + (q[2] - q[0]) * v } else { q[3] + (q[2] - q[3]) * (1.0 - u) + (q[1] - q[3]) * (1.0 - v) };
-        let heights = ids.map(|(i, j)| { let m = g.metres[j * g.columns + i]; if self.sunk[j * g.columns + i] { m.min(bed) } else { m } });
-        let y = if nw && ne && sw && se {
-            flat(heights, u, v)
+        let q = self.corners(g, [i, j]);
+        let coarse = if u + v <= 1.0 { q[0] + (q[1] - q[0]) * u + (q[2] - q[0]) * v } else { q[3] + (q[2] - q[3]) * (1.0 - u) + (q[1] - q[3]) * (1.0 - v) };
+        let y = if fine(i, j) {
+            let mut known = self.fine.lock().unwrap_or_else(|e| e.into_inner());
+            // Its points on the outline may have moved over the cell's edge: then a neighbour's triangles reach here.
+            let round = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)];
+            round.iter().filter_map(|&(a, b)| Some((i.checked_add_signed(a)?, j.checked_add_signed(b)?))).filter(|&(i, j)| i + 1 < g.columns && j + 1 < g.rows && fine(i, j))
+                .find_map(|(i, j)| on_mesh(known.entry((i, j)).or_insert_with(|| self.refine(g, [i, j])), p))
+                .unwrap_or(coarse).max(self.level - SUNK)
         } else {
-            let (s, r) = ((u * N).floor().min(N - 1.0), (v * N).floor().min(N - 1.0));
-            let corner = |s: f32, r: f32| {
-                let (cu, cv) = (s / N, r / N);
-                let q = [(i as f32 + 0.5 + cu) * g.cell_x(), (j as f32 + 0.5 + cv) * g.cell_z()];
-                let under = if r == 0.0 && nw == ne || s == 0.0 && nw == sw {
-                    nw
-                } else if r == N && sw == se || s == N && ne == se {
-                    se
-                } else {
-                    shape::contains(&self.shore, q)
-                };
-                crate::terrain::bank_height(g.height_at(q[0], q[1]), bed, under, heights, cu, cv)
-            };
-            flat([corner(s, r), corner(s + 1.0, r), corner(s, r + 1.0), corner(s + 1.0, r + 1.0)], u * N - s, v * N - r)
+            coarse
         };
         Some((y, (self.level - y).max(0.0)))
     }
+
+    /// The heights the corners of the cell at `i`, `j` are drawn at.
+    fn corners(&self, g: &Heightfield, [i, j]: [usize; 2]) -> [f32; 4] {
+        [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(i, j)| {
+            let (m, d) = (g.metres[j * g.columns + i], self.sunk[j * g.columns + i]);
+            if d > 0.0 { m.min(self.level - d) } else { m }
+        })
+    }
+
+    /// The fine points of the cell at `i`, `j`, as world.rs `spawn_terrain` draws them.
+    fn refine(&self, g: &Heightfield, [i, j]: [usize; 2]) -> [[f32; 3]; PARTS * PARTS] {
+        let n = PARTS - 1;
+        let bed = self.level - SUNK;
+        let reach = g.cell_x().max(g.cell_z()) / n as f32 / 2.0;
+        let (heights, cut) = (self.corners(g, [i, j]), self.cuts.cell(i as i32, j as i32));
+        std::array::from_fn(|k| {
+            let (s, r) = (k % PARTS, k / PARTS);
+            let (u, v) = (s as f32 / n as f32, r as f32 / n as f32);
+            let p = [(i as f32 + 0.5 + u) * g.cell_x(), (j as f32 + 0.5 + v) * g.cell_z()];
+            if r == 0 && !cut[0] || r == n && !cut[1] || s == 0 && !cut[2] || s == n && !cut[3] || r % n == 0 && s % n == 0 {
+                let [a, b, c, d] = heights;
+                return [p[0], (a + (b - a) * u) * (1.0 - v) + (c + (d - c) * u) * v, p[1]];
+            }
+            let far = |q: &P| (q[0] - p[0]).hypot(q[1] - p[1]);
+            let edge = (0..self.shore.len()).map(|k| {
+                let (a, b) = (self.shore[k], self.shore[(k + 1) % self.shore.len()]);
+                let d = [b[0] - a[0], b[1] - a[1]];
+                let t = (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]).max(1e-6)).clamp(0.0, 1.0);
+                [a[0] + d[0] * t, a[1] + d[1] * t]
+            }).min_by(|a, b| far(a).total_cmp(&far(b)));
+            if let Some(q) = edge.filter(|q| far(q) < reach) {
+                return [q[0], g.height_at(q[0], q[1]), q[1]];
+            }
+            let wet = shape::contains(&self.shore, p);
+            let y = crate::terrain::bank_height(g.height_at(p[0], p[1]), bed, wet, heights, u, v);
+            [p[0], if wet && y <= bed + 0.01 { bed - 12.0 } else { y }, p[1]]
+        })
+    }
+}
+
+/// The height at `p` on a cell's fine triangles, the highest where they overlap; None off them.
+fn on_mesh(m: &[[f32; 3]; PARTS * PARTS], p: P) -> Option<f32> {
+    let on = |a: [f32; 3], b: [f32; 3], c: [f32; 3]| {
+        let area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+        let v = ((p[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (p[1] - a[2])) / area;
+        let w = ((b[0] - a[0]) * (p[1] - a[2]) - (p[0] - a[0]) * (b[2] - a[2])) / area;
+        (area.abs() > 1e-4 && v >= -1e-3 && w >= -1e-3 && v + w <= 1.001).then(|| a[1] + v * (b[1] - a[1]) + w * (c[1] - a[1]))
+    };
+    let n = PARTS - 1;
+    (0..n * n).flat_map(|k| {
+        let k = k / n * PARTS + k % n;
+        [on(m[k], m[k + PARTS], m[k + 1]), on(m[k + 1], m[k + PARTS], m[k + PARTS + 1])]
+    }).flatten().reduce(f32::max)
 }
 
 /// A speed breaker: a hump of asphalt from one side of a road to the other.
@@ -265,6 +322,14 @@ impl Land {
         }
     }
 
+    /// The lake's drawn bed at `p` and how deep the water is there, if feet at `p` are in the lake.
+    pub fn bed(&self, p: P, terrain: &Heightfield) -> Option<(f32, f32)> {
+        if self.at(p).surface != Surface::Water {
+            return None;
+        }
+        self.bank.as_ref()?.at(terrain, p)
+    }
+
     /// How high a speed breaker stands at `p`; 0 off them.
     fn hump(&self, p: P) -> f32 {
         const FAR: f32 = 8.0; // no hump reaches further than half its road
@@ -354,7 +419,19 @@ mod tests {
         assert_eq!((at(250.0).depth, at(250.0).surface), (0.0, Surface::Grass));
         assert!(at(350.0).depth > 3.9 && at(350.0).surface == Surface::Water && (at(350.0).ground - 9.2).abs() < 1e-3);
         let depths: Vec<f32> = (0..60).map(|k| at(285.0 + k as f32 * 0.5).depth).collect();
-        assert!(depths[0] == 0.0 && depths.windows(2).all(|w| w[1] >= w[0] && w[1] - w[0] < 1.6), "{depths:?}");
+        // Dry to the outline at 300, then as steep as it is drawn: the bed is out of sight half a metre on.
+        assert!(depths[..=30].iter().all(|&d| d == 0.0) && depths[32..].iter().all(|&d| d > 3.9), "{depths:?}");
+    }
+
+    #[test]
+    fn the_waters_edge_follows_an_outline_that_misses_the_grid() {
+        // 50 m cells drawn in 8.3 m parts, and shores that run between them: the bank's points are moved onto each.
+        let ground = Heightfield::new(20, 20, 1000.0, 1000.0, vec![1.0; 400]);
+        for shore in [97.0, 100.0, 103.0, 107.0, 111.0] {
+            let b = Bank::new(&ground, &[[shore, 10.0], [990.0, 10.0], [990.0, 990.0], [shore, 990.0]], 0.0);
+            let depth = |x: f32| b.at(&ground, [x, 503.0]).map_or(0.0, |(_, d)| d);
+            assert!(depth(shore - 0.5) == 0.0 && depth(shore + 1.5) > 0.3, "{shore}: {} {}", depth(shore - 0.5), depth(shore + 1.5));
+        }
     }
 
     #[test]

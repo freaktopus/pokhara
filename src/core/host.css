@@ -1,0 +1,44 @@
+/* What the host says (host.ts), low in the middle of the page or the ride: the words as spoken, what they mean, and
+   whose voice it is. Never in the way of a click. */
+.host {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 6.5rem;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(30rem, calc(100vw - 2rem));
+  margin: 0;
+  padding: 0.5rem 1.3rem 0.6rem;
+  border-top: 3px solid var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.75rem), calc(100% - 0.45rem) 100%, 0 100%);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+
+.host[hidden] {
+  display: none;
+}
+
+.host span {
+  display: block;
+  color: var(--quiet);
+  font: 500 var(--fs-md)/1.4 var(--font);
+}
+
+.host span:lang(ne) {
+  color: var(--ink);
+  font: 500 var(--fs-lg)/1.6 var(--font-ne);
+}
+
+.host span:empty {
+  display: none;
+}
+
+.host small {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--quiet);
+  font: 500 0.75rem/1.4 var(--font);
+}

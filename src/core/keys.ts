@@ -55,12 +55,11 @@ export const KEYS: readonly KeyGroup[] = [
     vehicle: FOOT,
     name: { en: 'On foot', ne: 'पैदल' },
     rows: [
-      row('KeyW KeyS', 'Walk', 'हिँड्ने', 'stick'),
-      row('KeyA KeyD', 'Turn', 'मोडिने', 'stick'),
-      row('ShiftLeft', 'Run', 'दौडने', 'stick'),
-      row('Space', 'Jump', 'उफ्रने', 'jump'),
+      row('KeyW KeyA KeyS KeyD', 'Walk, or swim', 'हिँड्ने, पौडिने', 'stick'),
+      row('ShiftLeft', 'Run, or swim faster', 'दौडने, छिटो पौडिने', 'stick'),
+      row('Space', 'Jump; in the lake, dive', 'उफ्रने; तालमा डुबुल्की मार्ने', 'jump'),
       row('KeyO', 'Change clothes', 'पहिरन फेर्ने'),
-      row('KeyF', 'Get on, step into a boat, say hello', 'चढ्ने, डुङ्गामा बस्ने, नमस्ते गर्ने', 'on'),
+      row('KeyF', 'Take any car, bike or boat, say hello', 'जुनसुकै कार, बाइक वा डुङ्गा लिने, नमस्ते गर्ने', 'on'),
     ],
   },
   {
@@ -69,7 +68,7 @@ export const KEYS: readonly KeyGroup[] = [
     rows: [
       row('KeyW KeyS', 'Paddle on, paddle back', 'अगाडि र पछाडि खियाउने', 'paddle'),
       row('KeyA KeyD', 'Turn', 'मोड्ने', 'stick'),
-      row('KeyF', 'Step out by the shore', 'किनारमा ओर्लने', 'off'),
+      row('KeyF', 'Step out by the shore, or jump in', 'किनारमा ओर्लने, वा पानीमा हाम फाल्ने', 'off'),
     ],
   },
   {
@@ -97,6 +96,7 @@ export const KEYS: readonly KeyGroup[] = [
     vehicle: ALWAYS,
     name: { en: 'Any time', ne: 'जुनसुकै बेला' },
     rows: [
+      row('Mouse', 'Look round (click first)', 'वरिपरि हेर्ने (पहिले क्लिक गर्ने)', 'look'),
       row('KeyM', 'Map', 'नक्सा', 'map'),
       row('KeyJ', 'Passport', 'राहदानी'),
       row('KeyT Enter', 'Say something', 'केही भन्ने', 'talk'),
@@ -160,7 +160,8 @@ export const HINTS: readonly Hint[] = [
   hint('flare', [GLIDER], 'KeyS', 'Pull just before you touch down', 'भुइँ छुनुअघि तान्नुहोस्', (m) => m.glide?.[0] === 1 && !m.glide[7] && m.glide[1] < 14),
   hint('radio', [1], 'KeyR', 'Turn on the radio', 'रेडियो खोल्नुहोस्', (m) => m.since > 8 && m.state[3] > 4),
   hint('off', RIDES, 'KeyF', 'Get off and look round', 'ओर्लेर वरिपरि हेर्नुहोस्', (m) => slow(m) && m.since > 40),
-  hint('on', [FOOT], 'KeyF', 'Get back on when you are near it', 'नजिक पुगेपछि फेरि चढ्नुहोस्', (m) => m.since > 14),
+  hint('on', [FOOT], 'KeyF', 'Take any car, bike or boat you are near', 'नजिकको जुनसुकै कार, बाइक वा डुङ्गा लिनुहोस्', (m) => m.since > 14),
+  hint('look', [...RIDES, FOOT, 4], 'Mouse', 'Click, then look round', 'क्लिक गरेर वरिपरि हेर्नुहोस्', (m) => m.since > 5),
   hint('dash', [FOOT], 'ShiftLeft', 'Hold while walking to run', 'दौडन, हिँड्दै थिचिराख्नुहोस्', (m) => m.since > 7 && m.state[3] > 1),
   hint('view', [GLIDER], 'KeyV', 'See it with your own eyes', 'आफ्नै आँखाले हेर्नुहोस्', (m) => m.glide?.[0] === 1 && m.glide[3] > 15),
   hint('map', [...RIDES, FOOT], 'KeyM', 'See where you are', 'आफू कहाँ छु हेर्नुहोस्', (m) => m.since > 28),

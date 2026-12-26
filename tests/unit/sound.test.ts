@@ -203,7 +203,9 @@ describe('ambience', () => {
   it('matches the walking and running stride, with slower strokes on water', () => {
     expect(cadence(3, 0)).toBe(0);
     expect(cadence(3, 1.4)).toBeCloseTo(2.8 / 1.25);
-    expect(cadence(3, 4)).toBeCloseTo(8 / 2.2);
+    expect(cadence(3, 2)).toBeCloseTo(4 / 1.494);
+    expect(cadence(3, 4)).toBeCloseTo(2.1 + 4 / 6);
+    expect(cadence(3, 6)).toBeCloseTo(3.1);
     expect(cadence(4, 3)).toBeLessThan(1);
     expect(cadence(4, 0)).toBe(0);
     expect(cadence(0, 10)).toBe(0);

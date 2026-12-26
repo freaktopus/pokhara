@@ -23,6 +23,11 @@ curl -L --create-dirs -o mos/sig_bak_ovr.onnx https://github.com/microsoft/DNS-C
 eka/venv/bin/python pipeline/voices/characters.py --who maya   # or a role such as tea; from the repo root; about 15 s a take, 2.5 GB of memory
 ```
 
+## The host
+
+[`content/host.json`](../../content/host.json) holds what the host says: the welcome after Play, the map of Nepal and the
+ride's big moments (`src/core/host.ts`). Render it like the rest, with `--who host`.
+
 ## Adding a line
 
 Add it to `content/voices.json` with a new id and a `who` from `voices`, render it with `--who` and `--only`, and commit both files.

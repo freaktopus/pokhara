@@ -271,14 +271,14 @@ export function waterDistance(outlines: ArrayLike<number>[], x: number, z: numbe
   return Math.sqrt(best);
 }
 
-/** Steps/s from the figure's stride (people.rs Gait::pose), or a slower paddle as the boat moves. */
+/** Steps/s from the figure's stride (people.rs Stride::new), or a slower paddle as the boat moves. */
 export function cadence(vehicle: number, speed: number): number {
   const v = Math.abs(speed);
   if (v < 0.12) return 0;
   if (vehicle === BOAT) return 0.38 + 0.42 * clamp(v / 3);
   if (vehicle !== FOOT) return 0;
-  const stride = v < 1.4 ? 1.25 * Math.sqrt(v / 1.4) : 1.25 + 0.95 * Math.min(1.2, (v - 1.4) / 2.6);
-  return 2 * v / stride;
+  const run = smoothstep(2.3, 3.4, v);
+  return 2 * v / (1.25 * Math.sqrt(v / 1.4) * (1 - run) + 2 * v / (2.1 + v / 6) * run);
 }
 
 /** Watches a walker's height: true at the moment both feet are down again after a jump, which goes up quicker than any slope. */

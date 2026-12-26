@@ -5,6 +5,7 @@ import {
   AGAIN, BACK, CAST, FAST, GREET, NAMASTE, NAMED, NEWCOMER, PASS, PAUSE, REMARKS, SAID, createChatter, createFigures, createPicker, gesture, partOfDay, type Tag,
 } from '../../src/core/characters';
 import { unpackBuildings } from '../../src/core/streets';
+import { HOST } from '../../src/core/host';
 import { LINES } from '../../src/core/voices';
 import { project } from '../../src/ui/landing/projection';
 
@@ -40,7 +41,7 @@ describe('content/characters.json', () => {
       if (!l.silent) bytes += statSync(file).size;
     }
     expect(bytes).toBeLessThan(2 * 1024 * 1024);
-    const known = new Set([...SAID.filter((l) => !l.silent), ...LINES].map((l) => `${l.id}.mp3`));
+    const known = new Set([...SAID.filter((l) => !l.silent), ...LINES, ...HOST].map((l) => `${l.id}.mp3`));
     expect(readdirSync('public/voices').filter((f) => !known.has(f))).toEqual([]);
   });
 

@@ -105,7 +105,7 @@ assert.ok(JETTY, 'the jetty was logged');
 const [bx, , bz, bs] = await state();
 assert.ok(Math.hypot(bx - x, bz - z) > 10 && bs > 1, 'W clears the row');
 await steer(JETTY);
-for (const key of ['KeyF', 'KeyB', 'KeyC']) {
+for (const key of ['KeyB', 'KeyC']) { // F jumps in (takeover.mjs)
   await page.keyboard.press(key);
   await page.waitForTimeout(400);
   assert.equal((await state())[5], 4, `${key} cannot leave the boat on open water`);
