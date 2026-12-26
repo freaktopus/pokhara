@@ -1,8 +1,8 @@
 /**
  * The landing page's sound: the song of the film (a street sarangi, then a village band), and small cues.
  *
- * Most browsers only start audio after a click or key press, so nothing is fetched or played until they allow it. The
- * settings (on/off, music and effects volume) are remembered.
+ * Most browsers only start audio after a click or key press. The song streams, so it plays from its first piece, however
+ * much the film and the ride still have to download; the cues are fetched once sound is allowed. The settings (on/off, music and effects volume) are remembered.
  */
 
 import { loadAudio, outputBus, playLoop, random } from '../../core/audio';
@@ -30,7 +30,7 @@ export function saved(): SoundSettings {
 
 const SONG = 0.9; // as mastered for the film
 const CUES = ['madal-dhin', 'madal-taang', 'ghantee', 'wind'];
-export const LANDING_CLIPS = [...CUES, 'pokhara-song'];
+export const LANDING_CLIPS = [...CUES, 'pokhara-song.m4a'];
 
 export function createSound() {
   const rng = random(20261212);
@@ -38,7 +38,13 @@ export function createSound() {
   let ctx: AudioContext | null = null;
   let master: GainNode, music: GainNode, effects: GainNode;
   let wanted = false; // the song
-  let bed: { out: GainNode; stop: () => void } | null = null;
+  let bed: GainNode; // the song's own level, for its fades
+  let ending = 0;
+  const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const song = new Audio();
+  song.loop = true;
+  song.preload = settings.on && !saving ? 'auto' : 'none';
+  song.src = `${import.meta.env.BASE_URL}audio/pokhara-song.m4a`;
   let lastHover = 0;
   const cues = new Map<string, AudioBuffer | null>(); // the short ones, ready to play at once
 
@@ -54,8 +60,13 @@ export function createSound() {
     effects = gain(settings.effects);
     music.connect(master);
     effects.connect(master);
+    bed = gain(0);
+    c.createMediaElementSource(song).connect(bed).connect(music);
     for (const name of CUES) void loadAudio(c, name).then((b) => cues.set(name, b));
-    document.addEventListener('visibilitychange', () => void (document.hidden || !settings.on ? c.suspend() : c.resume()));
+    document.addEventListener('visibilitychange', () => {
+      void (document.hidden || !settings.on ? c.suspend() : c.resume());
+      sing();
+    });
     return true;
   }
 
@@ -77,40 +88,27 @@ export function createSound() {
     return s;
   }
 
-  /** The song, from its first note, over and over. */
-  function makeBed() {
-    const c = ctx!, out = gain(0);
-    out.connect(music);
-    let alive = true, song: AudioBufferSourceNode | null = null;
-    void loadAudio(c, 'pokhara-song').then((b) => {
-      if (!alive || !b) return;
-      out.gain.setValueAtTime(0, now());
-      out.gain.linearRampToValueAtTime(SONG, now() + 0.6);
-      song = playLoop(c, b, out);
-    });
-    return {
-      out,
-      stop() {
-        alive = false;
-        song?.stop();
-        out.disconnect();
-      },
-    };
+  /** The song plays while it is wanted and may be heard. A browser that refuses is asked again at the next press. */
+  function sing(): void {
+    if (ctx && wanted && settings.on && !document.hidden) void song.play().catch(() => {});
+    else if (!ending) song.pause();
   }
 
   /** The music on, from the first page through the map, or off as a ride takes over. */
   function setMusic(on: boolean): void {
-    if (on === wanted && (bed || !on || !ctx)) return;
     wanted = on;
     if (!ctx) return;
-    const old = bed, t = now();
-    if (old) {
-      old.out.gain.cancelScheduledValues(t);
-      old.out.gain.setValueAtTime(old.out.gain.value, t);
-      old.out.gain.linearRampToValueAtTime(0, t + 2);
-      window.setTimeout(() => old.stop(), 2200);
-    }
-    bed = on ? makeBed() : null;
+    const t = now(), level = bed.gain.value;
+    window.clearTimeout(ending);
+    ending = on ? 0 : window.setTimeout(() => {
+      ending = 0;
+      song.pause();
+      song.currentTime = 0; // from its first note when it comes back
+    }, 2200);
+    bed.gain.cancelScheduledValues(t);
+    bed.gain.setValueAtTime(level, t);
+    bed.gain.linearRampToValueAtTime(on ? SONG : 0, t + (on ? 0.15 : 2));
+    sing();
   }
 
   const ready = () => !!ctx && settings.on && ctx.state === 'running';
@@ -136,12 +134,18 @@ export function createSound() {
       const probe = new AC();
       void probe.resume().then(() => (void probe.close(), api.unlock()), () => {});
     },
+    /** Calls back once the song first sounds. */
+    heard(then: () => void): void {
+      song.addEventListener('playing', then, { once: true });
+    },
     /** Starts audio on a gesture, when browsers allow it. */
     unlock(): void {
-      if (!settings.on || (ctx && ctx.state === 'running')) return;
+      if (!settings.on || (ctx?.state === 'running' && !(wanted && song.paused))) return;
+      const first = !ctx;
       if (!init()) return;
       void ctx!.resume();
-      if (!bed && wanted) setMusic(true);
+      if (first) setMusic(wanted);
+      else sing();
     },
     set(change: Partial<SoundSettings>): void {
       Object.assign(settings, change);
@@ -152,7 +156,7 @@ export function createSound() {
       master.gain.setTargetAtTime(settings.on ? MASTER : 0, t, 0.1);
       music.gain.setTargetAtTime(settings.music, t, 0.05);
       effects.gain.setTargetAtTime(settings.effects, t, 0.05);
-      if (!settings.on) window.setTimeout(() => !settings.on && void ctx!.suspend(), 500); // muted: stop the work too
+      if (!settings.on) window.setTimeout(() => !settings.on && (sing(), void ctx!.suspend()), 500); // muted: stop the work too
     },
     playMusic: setMusic,
     /** A light madal tap as the pointer finds something it can click. */

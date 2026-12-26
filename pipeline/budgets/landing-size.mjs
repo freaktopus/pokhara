@@ -25,7 +25,7 @@ const files = readdirSync(dist, { recursive: true, withFileTypes: true })
   .map((f) => relative(dist, join(f.parentPath, f.name)));
 // No audio before a gesture. Charge the entire library, including landing cues and on-demand speech, to each game,
 // the people (their meshes and atlas) and the surfaces' textures, fetched with the engine.
-const SONG = 'audio/pokhara-song.ogg'; // the first page's own, never the ride's
+const SONG = 'audio/pokhara-song.m4a'; // the first page's own, never the ride's
 const gameplay = (path) => path !== SONG && /^(engine|audio|voices|people|textures)\//.test(path) || /(^|\/)game-[\w-]+\.(js|css)$/.test(path);
 const game = files.filter(gameplay);
 const code = files.filter((path) => !path.startsWith('landing/') && !path.startsWith('games/') && path !== SONG && !gameplay(path))

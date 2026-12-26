@@ -183,7 +183,7 @@ All cuts are level-matched, faded and encoded as Ogg Opus. Source terms: [CC BY 
 | `public/audio/kite.ogg` | [Bike Flag.wav](https://freesound.org/s/78966/) by RoofDog | CC0 1.0 | a flag fluttering, rumble removed, looped with a blended seam; Opus |
 | `public/audio/reel.ogg` | [Fly Fishing Reel Running_5.wav](https://freesound.org/s/507099/) by paulprit | CC0 1.0 | a reel running, looped with a blended seam; Opus |
 | `public/audio/swish.ogg` | [Single Clean Light Sword Whoosh](https://freesound.org/s/394877/) by deleted_user_6479820 | CC0 1.0 | one swish; Opus |
-| `public/audio/pokhara-song.ogg` | The song of the game's film: [Sarangi.mp3 (played in the streets of Nepal)](https://freesound.org/s/556679/) by captainnoone, then a tune of our own on recorded notes from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL) by Versilian Studios, with this game's madal | CC0 1.0 | arranged and mixed for the film; Opus |
+| `public/audio/pokhara-song.m4a` | The song of the game's film: [Sarangi.mp3 (played in the streets of Nepal)](https://freesound.org/s/556679/) by captainnoone, then a tune of our own on recorded notes from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL) by Versilian Studios, with this game's madal | CC0 1.0 | arranged and mixed for the film; AAC |
 
 ## Linked, not hosted
 

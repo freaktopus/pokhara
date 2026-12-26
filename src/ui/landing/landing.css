@@ -242,6 +242,7 @@ input {
 .repo,
 .settings-toggle,
 .meet,
+.hear,
 .credits-icon,
 .region-back,
 .enter-actions button,
@@ -499,13 +500,15 @@ html:lang(ne) .enter-play span {
   animation: arrive 0.9s 2.6s both;
 }
 
-.meet {
+.meet,
+.hear {
   padding: 0.2rem 0;
   text-align: left;
 }
 
 /* Small plates in a row, each cut to fit the next. */
 .meet span,
+.hear span,
 .where,
 .credits-icon span {
   display: block;
@@ -516,11 +519,12 @@ html:lang(ne) .enter-play span {
   text-shadow: none;
 }
 
-html:lang(ne) :is(.meet span, .where, .credits-icon span) {
+html:lang(ne) :is(.meet span, .hear span, .where, .credits-icon span) {
   padding-block: 0.6rem 0.45rem;
 }
 
 .landing:not(.is-title) .meet,
+.landing:not(.is-title) .hear,
 .landing.is-dawn .where, /* it only tells how far the light has come */
 .landing:not(.is-title) .where {
   display: none;
@@ -529,6 +533,11 @@ html:lang(ne) :is(.meet span, .where, .credits-icon span) {
 .credits {
   position: relative;
   animation: arrive 0.9s 2.6s both;
+}
+
+/* Open, they read over Play. */
+.foot:has(.credits:hover, .credits :focus-visible) {
+  z-index: 4;
 }
 
 .credits-icon {
@@ -1247,9 +1256,13 @@ html:lang(ne) :is(.meet span, .where, .credits-icon span) {
     justify-items: start;
   }
 
-  .is-title .meet {
+  .is-title :is(.meet, .hear) {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  .hear {
+    order: -1;
   }
 
   .toast {

@@ -88,6 +88,7 @@ export function startLanding(root: HTMLElement): void {
           <button class="credits-icon" type="button" aria-describedby="credits-text"><span class="gloss"></span></button>
           <p class="credits-text gloss" id="credits-text" role="tooltip"><a href="https://github.com/freaktopus/pokhara/blob/main/CREDITS.md" target="_blank" rel="noopener"></a></p>
         </div>
+        <button class="hear" type="button" hidden><span class="gloss"></span></button>
       </div>
       <p class="sr-only" aria-live="polite"></p>
       <div class="toast gloss" hidden>
@@ -120,6 +121,13 @@ export function startLanding(root: HTMLElement): void {
   };
   const unlock = () => sound.unlock();
   sound.early();
+  // A browser that keeps the page silent until it is touched: say so. Any press will do (`unlock`), this one too.
+  const hear = $('.hear');
+  const silent = window.setTimeout(() => (hear.hidden = !sound.settings.on), 1200);
+  sound.heard(() => {
+    window.clearTimeout(silent);
+    hear.hidden = true;
+  });
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('pointerup', unlock, true); // a finger counts only once it lifts
   window.addEventListener('keydown', unlock, true);
@@ -137,6 +145,7 @@ export function startLanding(root: HTMLElement): void {
   const soundOn = $<HTMLInputElement>('.sound-on'), musicVol = $<HTMLInputElement>('.music'), fxVol = $<HTMLInputElement>('.effects');
   function syncSettings(): void {
     const s = sound.settings;
+    if (!s.on) hear.hidden = true;
     soundOn.checked = s.on;
     musicVol.value = String(Math.round(s.music * 100));
     fxVol.value = String(Math.round(s.effects * 100));
@@ -518,6 +527,7 @@ export function startLanding(root: HTMLElement): void {
     $('.set-music').textContent = t(lang, 'music');
     $('.set-effects').textContent = t(lang, 'effects');
     graphics.words(lang);
+    hear.firstElementChild!.textContent = t(lang, 'hear');
     meet.firstElementChild!.textContent = t(lang, 'meet');
     $('.credits-icon span').textContent = t(lang, 'creditsLabel');
     $('.credits a').textContent = t(lang, 'credits');

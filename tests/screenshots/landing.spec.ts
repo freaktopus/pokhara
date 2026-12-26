@@ -52,6 +52,7 @@ test('opens on the title: the word, the way to the map and one Play, with nothin
   await expect(page.locator('.credits-text')).toBeHidden();
   await page.locator('.credits-icon').hover();
   await expect(page.locator('.credits-text')).toContainText('OpenStreetMap');
+  await expect(page.locator('.credits-text')).toContainText('Ampixa');
   await page.mouse.move(640, 300);
   await page.screenshot({ path: `${OUT}/title.png` });
 });
