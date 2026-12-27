@@ -266,9 +266,10 @@ export function startLanding(root: HTMLElement): void {
   const ahead = () => !thrifty && target === FIRST;
   /** The first frames build the city and the ride's shaders: until there is a street, and it moves. */
   async function built(m: Game): Promise<void> {
-    const until = performance.now() + 60_000;
+    let until = performance.now() + 60_000;
     for (let calm = 0, last = performance.now(); calm < 6 && performance.now() < until; last = performance.now()) {
       await frame();
+      if (m.standing()) until = Math.min(until, performance.now() + 8000); // a slow computer may never draw calmly
       calm = m.standing() && performance.now() - last < 120 ? calm + 1 : 0;
     }
   }
