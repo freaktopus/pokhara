@@ -2,13 +2,13 @@
 
 *An open world by the lake, right in your browser.*
 
-### ▶ [Play it: play-pokhara.vercel.app](https://play-pokhara.vercel.app)
+### ▶ [Play Nepal: play-nepal.vercel.app](https://play-nepal.vercel.app)
 
-[![POKHARA in gold over the Annapurna range at sunrise, filmed in the game](public/landing/film-title.webp)](https://play-pokhara.vercel.app)
+[![POKHARA in gold over the Annapurna range at sunrise, filmed in the game](public/landing/film-title.webp)](https://play-nepal.vercel.app)
 
 Ride, row, fly and walk through a real Pokhara, Nepal: its streets and 96,000 buildings from map and satellite data, Phewa Lake, and the Annapurna range behind. Nothing to install, no story to follow, nowhere you have to be.
 
-> **Status: no longer developed.** I have stopped working on this project and am open-sourcing all of it. The game stays online for anyone to play. Issues and pull requests may go unanswered, so fork it and make it yours.
+> **Status: no further progress or upgrades in this repository.** All future development and updates happen at **[play-nepal.vercel.app](https://play-nepal.vercel.app)** (the full Nepal open world). This repository stays open source as an archive. Issues and pull requests may go unanswered, so fork it and make it yours.
 
 ## Play
 

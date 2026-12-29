@@ -1,6 +1,6 @@
 # Roadmap
 
-**Development has stopped** ([decision 0025](docs/decisions/0025-open-world-no-longer-developed.md)). This list stays as a record of what was built and what was left, for anyone who forks it. Play it at **https://play-pokhara.vercel.app**.
+**No further progress or upgrades will happen in this repository** ([decision 0025](docs/decisions/0025-open-world-no-longer-developed.md)). All future updates happen at **[play-nepal.vercel.app](https://play-nepal.vercel.app)**. This list stays as a record of what was built and what was left, for anyone who forks it.
 
 ## The open world
 

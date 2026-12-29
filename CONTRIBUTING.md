@@ -1,6 +1,6 @@
 # Contributing
 
-> **This project is no longer developed.** Issues and pull requests may go unanswered: fork it and make it yours. What follows is how work was done while it was active.
+> **No further progress or upgrades will happen in this repository.** All future updates happen at **[play-nepal.vercel.app](https://play-nepal.vercel.app)**. Issues and pull requests may go unanswered: fork it and make it yours. What follows is how work was done while it was active.
 
 Thanks for helping build Nepal's open world. This page explains how work moves through the project, so you can always tell what's happening, what's decided and what's free to pick up.
 
